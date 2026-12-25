@@ -3,9 +3,9 @@
 Planned Rust app (`claude-ultrawide`) that shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480
 HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB screen) and runs next to it.
 
-- Status on 2026-12-25: tracking, configuration, all commands but `run` and `render`, hooks and the status line wrapper
-  exist (task groups 1 to 4). Blinking, view and UI do not. Anything marked "planned" below does not exist; update this
-  file when it does.
+- Status on 2026-12-25: task groups 1 to 5 exist: tracking, configuration, hooks, status line wrapper, and all screens, but
+  only drawn into files (`render --demo`). The window on the monitor (`run`) does not. Anything marked "planned" below does
+  not exist; update this file when it does.
 - The plan is in `openspec/changes/claude-ultrawide-dashboard/`: `proposal.md`, `design.md` (decisions and reasons),
   `specs/`, `tasks.md`.
 - Reference implementation: `../claude-turzx`, commit `7f807dd`. The tracking code comes from that commit
@@ -18,15 +18,21 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
 ## Facts not obvious from the code
 
 - UI framework: official GPUI, `gpui` and `gpui_platform` pinned to `=0.3.0`, not a fork (chosen 2026-12-25; comparison
-  and open checks in `docs/ui-framework.md`). Known risks: garbled text after sleep on NVIDIA (upstream issue #115), and
-  off-screen rendering only with the `test-support` feature.
+  and open checks in `docs/ui-framework.md`). Known risk: garbled text after sleep on NVIDIA (upstream issue #115).
+- Off-screen drawing (`crates/app/src/offscreen.rs`) needs GPUI's `test-support` feature, which is therefore on in the
+  release binary. Checked in the source of 0.3.0: test behaviour depends on the test dispatcher at run time. Check again
+  when updating GPUI.
+- `main` turns logging off before it returns: NVIDIA's EGL library logs during process exit, when the thread-local data
+  of `tracing` is gone, and that aborted every `render` without `WAYLAND_DISPLAY` and `DISPLAY` (exit code 134).
 - Cargo workspace with three crates; `scripts/check-crate-graph.sh` (a pre-commit hook) enforces who may depend on whom,
   and that only the app uses UI or windowing crates:
-  - `crates/activity` (`claude-activity`): tracking, limits, pricing, close, hook, status line, installing both; planned:
+  - `crates/activity` (`claude-activity`): tracking, limits, pricing, close, hook, status line, installing both,
     blink. Written to be used by `claude-turzx` too: no program names, default paths or configuration (the caller passes
     them in), Rust 1.100, and module names as in `claude-turzx`, which can then re-export them.
-  - `crates/core` (`claude-ultrawide-core`): config, default paths; planned: layout.
-  - `crates/app` (`claude-ultrawide`): binary and CLI; planned: UI and Wayland parts.
+  - `crates/core` (`claude-ultrawide-core`): config, default paths, `View` (what is on the screen, all
+    layout rules and texts), sample data for `render --demo`.
+  - `crates/app` (`claude-ultrawide`): binary and CLI, UI, off-screen drawing, input idle time; planned: the
+    window.
 - `paths.rs` is hand-written on purpose: `directories` would add three crates for two XDG lookups and does not cover
   `~/.claude` or `~/` in config values.
 - `Tracker` deletes `models/<session>.json` next to `limits_file` when a session ends, so `limits_file` must never point
@@ -98,6 +104,7 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
 - A hook run must stay under 5 ms in release builds, and two run per event. `main` dispatches `hook` and `statusline`
   before clap and logging; keep that path cheap. Measured on 2026-12-25: 1.2 to 1.7 ms including
   process start; an empty process took 0.6 to 1.3 ms.
+  With GPUI linked in, the same day: about 3 ms from a shell loop, where `/bin/true` took 1.1 ms.
 - Prices in `crates/activity/src/claude/pricing.rs` were checked against the platform.claude.com pricing docs on 2026-12-25.
   Models match by substring, so a new minor version (`opus-5-6`) silently gets the price of `opus-5` until it has its own
   row, as happens in `claude-turzx` at `7f807dd`.
@@ -117,9 +124,9 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
     IDE. Closing the tab only detaches; `/run/user/$UID/air-session/logs/<id>.end` appears once it ends.
   - Zed's `claude-agent-acp` keeps one `claude` per thread, with stdin on a socket.
   - SIGTERM to the `claude` pid ended both cleanly: the Air host exited with code 0 and the registry file was removed.
-- To check for GPUI: does it apply GPOS kerning? In `claude-turzx`, Inter kerns through GPOS only, and
-  without GPOS shaping every string was about 1 % wider and titles were truncated one character early. The planned
-  typeface here is Sofia Sans, which has not been checked for this.
+- Sofia Sans kerns through GPOS only, and GPUI applies it: line widths of Latin and Cyrillic samples equalled HarfBuzz's
+  on 2026-12-25.
+- Icon names changed in Lucide: 1.96.0 has `triangle-exclamation-point`, older sets call it `triangle-alert`.
 
 ## Conventions
 
@@ -132,6 +139,10 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
 - The Rust version is set in both `rust-toolchain.toml` and `rust-version` in `Cargo.toml`. Tool versions in
   `.github/workflows/ci.yml` match the local ones.
 - Licence: Apache-2.0. No GPL/LGPL/AGPL dependencies.
-- Bundled fonts (planned: Sofia Sans, OFL 1.1) must stay unmodified: no subsetting, no renaming.
+- Bundled fonts (Sofia Sans, OFL 1.1) must stay unmodified: no subsetting, no renaming. Sources and versions of fonts and
+  icons are in `NOTICE`; pre-commit skips `crates/app/assets/`.
+- `crates/app/tests/render.rs` compares all screens with `tests/golden/*.png` on software Vulkan (lavapipe, package
+  `mesa-vulkan-drivers`). After an intended change run it with `UPDATE_GOLDEN=1` and look at the images; `README.md`
+  shows four of them.
 - Don't copy the pixel mascot from `claude-turzx`: it is Anthropic artwork.
 - Never put prompt or response text into state, logs or the screen. Only titles, names and numbers.

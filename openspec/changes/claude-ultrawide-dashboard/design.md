@@ -86,7 +86,8 @@ on 2026-12-25 over a wide lead tile with half-height pairs, and over 3×2 taller
 - Without live sessions the first cell says "No live sessions", and finished ones follow.
 - A tile has a state icon block on the left (96 wide, 76 in three columns), then a line with state, detail and markers, one
   line of title, and a line of details; the elapsed time is large at the top right. Three-column tiles leave out tokens,
-  cost and lines. A long project name is cut before anything else in the details.
+  cost and lines. A long project name is cut before anything else in the details. On a model mismatch a two-column tile
+  leaves out the lines, or the two model names would push the project name out. Lines are also left out when none changed.
 
 ### 6. Attention is a filled tile, and brightness is part of the picture
 Colour area is what is visible from a distance, so a waiting session fills its tile instead of getting a border. Only
@@ -132,9 +133,11 @@ the narrow widths leave room for long titles. The smallest text is 21 px.
 
 ### 10. Icons: Lucide, bundled as SVG
 GPUI 0.3.0 has no icon set, only an `svg()` element that draws an SVG in one colour, the text colour. That fits Lucide's
-single-colour line icons. Only the SVG files in use are bundled, with their licence (ISC, allowed in `deny.toml`). KubePulse
-shows the same icons through `gpui-kit` 0.9.1 (`IconName`, `AllAssets`). Its asset crate cannot be used here: it is built
-on the fork `gpui-pre` 0.3.12, not on the official `gpui` (decision 1), and about 25 files do not justify a dependency.
+single-colour line icons. Only the 25 SVG files in use are bundled, with their licence (ISC, allowed in `deny.toml`).
+KubePulse shows the same icons through `gpui-kit` 0.9.1, which is built on the fork `gpui-pre`. Since then `gpui-kit` moved
+to the official GPUI: 1.1.0 needs `gpui` `=0.3.0` (feature `gpui-pre`, a leftover name; checked on 2026-12-25). Its asset
+crate `gpui-kit-assets` would work here, with compile-time checked names, but has Lucide 1.43 (we bundle 1.96), draws by
+path, and pins the `gpui` version; for 25 files that is not worth a dependency.
 
 Embed the files with `include_bytes!` and pass them to `svg().data()`. With `svg().path()`, a missing asset source or file
 draws nothing and reports no error, as happened in KubePulse.
@@ -152,8 +155,9 @@ on this PC services have started before the Wayland socket existed.
 - [GPUI shows garbled text after sleep on NVIDIA, upstream issue #115] → Tested in 6.1; reopening the window after resume
   is the first workaround to try.
 - [Off-screen images differ between GPUs] → Golden images are always rendered with software Vulkan.
-- [`render --demo` and `run --simulate` depend on a GPUI test feature] → Checked first in group 5; if the feature is not
-  fit for the release binary, ask the user before changing the "Screens as images" requirement.
+- [`render --demo` and `run --simulate` depend on GPUI's feature `test-support`] → Checked on 2026-12-25 and fit for the
+  release binary: GPUI keeps test behaviour behind run-time checks for its test dispatcher, and says in its source that
+  applications may enable the feature. The licences pass.
 - [Dimming the picture leaves the backlight on, so the idle screen still glows and uses power] → Hardware limit; idle
   uses little lit area.
 - [Two hooks per event] → Each must stay under 5 ms; measured in the tasks.

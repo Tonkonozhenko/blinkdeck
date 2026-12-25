@@ -41,7 +41,7 @@ The system SHALL keep running when the monitor is unplugged or the compositor is
 - **THEN** the dashboard appears once the compositor is up
 
 ### Requirement: Session tiles
-While a live session exists, the system SHALL show one tile per session, in the order defined by activity tracking, with state label, detail, elapsed time, title, project, model, tokens, cost and lines changed. Elapsed time SHALL be the waiting time for sessions that wait or are idle, and the running time otherwise.
+While a live session exists, the system SHALL show one tile per session, in the order defined by activity tracking, with state label, detail, elapsed time, title, project, model, tokens, cost and lines changed. Elapsed time SHALL be the waiting time for sessions that wait or are idle, and the running time otherwise. Lines changed MAY be left out when there are none, or on a model mismatch, where both model names need the room.
 
 All session tiles on a screen SHALL be wider than tall and have the same size.
 

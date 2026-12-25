@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use claude_activity::{hook, statusline};
 use claude_ultrawide_core::{config, paths};
-use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::filter::{LevelFilter, Targets};
+use tracing_subscriber::prelude::*;
 
 /// Claude Code session activity on a 1920x480 monitor.
 #[derive(Parser)]
@@ -41,6 +42,15 @@ enum Cmd {
         /// Also close a session that is working or waiting for permission.
         #[arg(long)]
         force: bool,
+    },
+    /// Draw the dashboard into PNG files instead of on the monitor.
+    Render {
+        /// Draw the reference screens from sample data.
+        #[arg(long, required = true)]
+        demo: bool,
+        /// Directory for the files; created if missing.
+        #[arg(short, long, value_name = "DIR")]
+        out: PathBuf,
     },
     /// Add our hooks and the status line wrapper to Claude Code's settings.json.
     InstallHooks {
@@ -89,9 +99,13 @@ fn main() -> ExitCode {
     } else {
         LevelFilter::INFO
     };
-    tracing_subscriber::fmt()
-        .with_max_level(level)
-        .with_writer(std::io::stderr)
+    // GPUI warns that drawing off-screen uses a fake HTTP client; nothing here uses HTTP
+    let filter = Targets::new()
+        .with_default(level)
+        .with_target("http_client", LevelFilter::ERROR);
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
+        .with(filter)
         .init();
     // reached only with unusual arguments; a broken configuration must not disturb Claude Code
     match &cli.cmd {
@@ -113,6 +127,7 @@ fn main() -> ExitCode {
             dormant,
             force,
         } => commands::close(&cfg, target.as_deref(), force, dormant),
+        Cmd::Render { out, .. } => commands::render_demo(&cfg, &out),
         Cmd::InstallHooks {
             command,
             no_statusline,
@@ -120,6 +135,9 @@ fn main() -> ExitCode {
         Cmd::UninstallHooks => commands::uninstall_hooks(&cfg),
         Cmd::Hook | Cmd::Statusline { .. } => unreachable!("handled above"),
     };
+    // NVIDIA's EGL library still logs while the process exits, when the subscriber's thread-local
+    // data is gone; without this that aborts the process
+    log::set_max_level(log::LevelFilter::Off);
     match res {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {

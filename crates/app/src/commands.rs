@@ -1,7 +1,7 @@
-//! The `status`, `close`, `install-hooks` and `uninstall-hooks` commands.
+//! The `status`, `close`, `render`, `install-hooks` and `uninstall-hooks` commands.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use claude_activity::claude::events::EventTail;
 use claude_activity::claude::registry::read_registry;
@@ -9,7 +9,10 @@ use claude_activity::close;
 use claude_activity::hooks_install::{self, Program};
 use claude_activity::model::{ActivitySnapshot, Session};
 use claude_activity::tracker::{Tracker, wall_clock};
+use claude_ultrawide::offscreen::Offscreen;
 use claude_ultrawide_core::config::Config;
+use claude_ultrawide_core::demo;
+use claude_ultrawide_core::view::View;
 
 const PROGRAM: Program = Program {
     name: "claude-ultrawide",
@@ -165,6 +168,22 @@ pub fn uninstall_hooks(cfg: &Config) -> Result {
     }
     if let Some(b) = out.backup {
         println!("backup: {}", b.display());
+    }
+    Ok(())
+}
+
+pub fn render_demo(cfg: &Config, out: &Path) -> Result {
+    std::fs::create_dir_all(out).map_err(|e| format!("cannot create {}: {e}", out.display()))?;
+    let view = |screen| {
+        let snap = demo::snapshot(screen);
+        View::new(&snap, snap.now, None, cfg)
+    };
+    let mut offscreen = Offscreen::new(view(demo::SCREENS[0]))?;
+    for screen in demo::SCREENS {
+        let path = out.join(format!("{screen}.png"));
+        offscreen.show(view(screen))?;
+        offscreen.save_png(&path)?;
+        println!("{}", path.display());
     }
     Ok(())
 }

@@ -2,4 +2,7 @@
 //! `claude-activity`.
 
 pub mod config;
+pub mod demo;
+pub mod format;
 pub mod paths;
+pub mod view;

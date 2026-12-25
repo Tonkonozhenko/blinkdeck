@@ -5,7 +5,16 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 The licences of all Rust dependencies are in THIRD-PARTY-NOTICES.txt.
 
-The code in crates/activity, config and paths in crates/core, and the commands and
-their tests in crates/app were copied from claude-turzx
+The code in crates/activity, config and paths in crates/core, and the commands,
+their tests and the input-time source in crates/app were copied from claude-turzx
 (https://github.com/Tonkonozhenko/claude-turzx), commit
 7f807dd1af1aecef46e88d5a16643a93e532fcac, and changed since.
+
+Bundled files, unmodified:
+
+- crates/app/assets/fonts: Sofia Sans, copyright 2019 The Sofia Sans Project Authors
+  (https://github.com/lettersoup/Sofia-Sans, fonts/ttf at commit
+  9a1f0ba30f0139b011f9e69c9c462728fa5ef725), SIL Open Font License 1.1, see OFL.txt
+  there.
+- crates/app/assets/icons: icons of Lucide 1.96.0 (https://lucide.dev), ISC License and,
+  for icons derived from Feather, MIT License, see LICENSE there.

@@ -5,6 +5,7 @@
 //! using it: no configuration, no default paths, no user interface. The caller passes every path,
 //! name and threshold in.
 
+pub mod blink;
 pub mod claude;
 pub mod close;
 pub mod hook;

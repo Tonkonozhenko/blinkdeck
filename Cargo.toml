@@ -13,9 +13,14 @@ publish = false
 claude-activity = { path = "crates/activity" }
 claude-ultrawide-core = { path = "crates/core" }
 
+anyhow = "1.0.104"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
+gpui = { version = "=0.3.0", default-features = false, features = ["wayland", "test-support"] }
+gpui_platform = { version = "=0.3.0", default-features = false, features = ["wayland", "test-support"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
 libc = "0.2.192"
+log = "0.4.35"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 shlex = "2.0.1"
@@ -24,6 +29,8 @@ thiserror = "2.0.24"
 toml = "1.2.3"
 tracing = "0.1.45"
 tracing-subscriber = "0.3.24"
+wayland-client = "0.31.15"
+wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

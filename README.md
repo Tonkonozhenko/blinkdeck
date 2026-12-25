@@ -1,7 +1,21 @@
 # claude-ultrawide
 
-Shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480 monitor. In development: tracking,
-the command line and the Claude Code hooks work, there is no dashboard yet.
+Shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480 monitor. In development: tracking, the command
+line and the Claude Code hooks work. The screens can be drawn into image files, but not yet on the monitor.
+
+![One of six sessions needs permission, two wait for an answer](crates/app/tests/golden/attention.png)
+
+Up to six sessions, with free tiles showing finished ones:
+
+![Two sessions are working, three have finished](crates/app/tests/golden/calm.png)
+
+More than six:
+
+![Eleven sessions in three columns](crates/app/tests/golden/many.png)
+
+No session for 15 minutes:
+
+![Dimmed screen with the clock and today's totals](crates/app/tests/golden/idle.png)
 
 ```sh
 cargo install --locked --path crates/app   # -> ~/.cargo/bin/claude-ultrawide
@@ -18,6 +32,7 @@ claude-ultrawide status              # live sessions (pid, project, state, title
 claude-ultrawide status --json       # the whole activity model
 claude-ultrawide close <target>      # end one session; target = pid, session id prefix (4+ characters) or project name
 claude-ultrawide close --dormant     # end all dormant sessions
+claude-ultrawide render --demo -o out/   # draw the reference screens from sample data into PNG files
 claude-ultrawide install-hooks       # connect to Claude Code, see below
 claude-ultrawide uninstall-hooks
 ```
@@ -28,6 +43,8 @@ or needs permission is only closed with `--force`.
 
 A session is dormant when it has been waiting for you or idle for longer than `dormant_after`. IDEs often leave such
 sessions running after you close their tab.
+
+`render` needs no monitor or desktop, but a GPU or a software Vulkan driver (`mesa-vulkan-drivers` on Ubuntu).
 
 ## Connecting to Claude Code
 
@@ -64,7 +81,7 @@ claude-turzx statusline --wrap 'claude-ultrawide statusline --wrap ccstatusline'
 ## Configuration
 
 `~/.config/claude-ultrawide/config.toml`, or another file with `--config FILE`. Every key is optional; these are the
-defaults. The monitor, brightness, blinking and content keys have no effect until the dashboard exists.
+defaults. `output` and the blinking keys have no effect until the dashboard runs on the monitor.
 
 ```toml
 # output = "HDMI-A-1"         # monitor to use; default: found by its model, else by its size
@@ -89,4 +106,5 @@ the last two at the files of `claude-turzx`: the tools must not share state.
 
 ## Licence
 
-Apache-2.0, see `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.txt`.
+Apache-2.0, see `LICENSE`, `NOTICE` and `THIRD-PARTY-NOTICES.txt`. The bundled typeface Sofia Sans (OFL 1.1) and the Lucide
+icons (ISC and MIT) keep their own licences, next to the files in `crates/app/assets/`.

@@ -3,8 +3,8 @@
 Rust app (`claude-ultrawide`) that shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480
 HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB screen) and runs next to it.
 
-- Status on 2026-12-25: the dashboard is complete and runs as a user service on this PC. Not checked yet: that it appears
-  after logging out and in; that it and `claude-turzx` agree on a permission prompt, a question, a finished turn and
+- Status on 2026-12-25: the dashboard is complete and runs as a user service on this PC. The start at login was
+  only checked in parts, without a real logout. Not checked yet: that it and `claude-turzx` agree on a permission prompt, a question, a finished turn and
   Remote Control; text sizes, brightness and colours seen from across the room (change the defaults if needed).
 - Current behaviour is specified in `openspec/specs/`. The finished plan is in
   `openspec/changes/archive/2026-12-25-claude-ultrawide-dashboard/`; "`design.md`" below means the one there (decisions

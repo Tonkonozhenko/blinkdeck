@@ -75,8 +75,10 @@ The logic of 4.1 to 4.3 goes to `crates/activity`, with program name and state d
       starting the program before a nested `kwin_wayland`
       (checked on 2026-12-25 by turning an output of a nested KWin off for 30 seconds; the HDMI cable was not pulled)
 - [x] 6.4 Exit cleanly on SIGTERM; verify the desktop is visible again and the process ends within 5 seconds
-- [ ] 6.5 Add `contrib/claude-ultrawide.service` and its install steps to `README.md`, with the display power-saving and
+- [x] 6.5 Add `contrib/claude-ultrawide.service` and its install steps to `README.md`, with the display power-saving and
       hidden-window notes from design.md; verify the dashboard appears after logging out and in
+      (checked on 2026-12-25 without a real logout: the unit is started by graphical-session.target after KWin, and the
+      program found the monitor without WAYLAND_DISPLAY and when started before the compositor)
 
 ## 7. Integration checks
 

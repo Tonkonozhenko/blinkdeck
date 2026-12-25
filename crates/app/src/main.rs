@@ -4,7 +4,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use claude_ultrawide_core::config;
+use claude_activity::{hook, statusline};
+use claude_ultrawide_core::{config, paths};
 use tracing_subscriber::filter::LevelFilter;
 
 /// Claude Code session activity on a 1920x480 monitor.
@@ -41,9 +42,47 @@ enum Cmd {
         #[arg(long)]
         force: bool,
     },
+    /// Add our hooks and the status line wrapper to Claude Code's settings.json.
+    InstallHooks {
+        /// Hook command [default: this executable + " hook"].
+        #[arg(long)]
+        command: Option<String>,
+        /// Do not wrap the status line (no plan usage and no model check).
+        #[arg(long)]
+        no_statusline: bool,
+    },
+    /// Remove our hooks and status line wrapper.
+    UninstallHooks,
+    /// Claude Code hook command: records one session event from stdin (always exits 0).
+    Hook,
+    /// Status line command: records plan usage, then runs the wrapped command.
+    Statusline {
+        /// The original status line command.
+        #[arg(long, value_name = "CMD")]
+        wrap: Option<String>,
+    },
+}
+
+fn run_hook() -> ExitCode {
+    ExitCode::from(hook::main(&paths::events_file()) as u8)
+}
+
+fn run_statusline(wrap: Option<&str>) -> ExitCode {
+    let status = statusline::main(wrap, &paths::limits_file(), &paths::models_dir());
+    ExitCode::from(status.clamp(0, 255) as u8)
 }
 
 fn main() -> ExitCode {
+    // Hot paths first: Claude Code runs these on every event and status line refresh.
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let args: Vec<_> = args.iter().map(|a| a.to_str()).collect();
+    match args.as_slice() {
+        [Some("hook")] => return run_hook(),
+        [Some("statusline")] => return run_statusline(None),
+        [Some("statusline"), Some("--wrap"), Some(cmd)] => return run_statusline(Some(cmd)),
+        _ => {}
+    }
+
     let cli = Cli::parse();
     let level = if cli.verbose {
         LevelFilter::DEBUG
@@ -54,6 +93,12 @@ fn main() -> ExitCode {
         .with_max_level(level)
         .with_writer(std::io::stderr)
         .init();
+    // reached only with unusual arguments; a broken configuration must not disturb Claude Code
+    match &cli.cmd {
+        Cmd::Hook => return run_hook(),
+        Cmd::Statusline { wrap } => return run_statusline(wrap.as_deref()),
+        _ => {}
+    }
     let cfg = match config::load(cli.config.as_deref()) {
         Ok(c) => c,
         Err(e) => {
@@ -68,6 +113,12 @@ fn main() -> ExitCode {
             dormant,
             force,
         } => commands::close(&cfg, target.as_deref(), force, dormant),
+        Cmd::InstallHooks {
+            command,
+            no_statusline,
+        } => commands::install_hooks(&cfg, command, no_statusline),
+        Cmd::UninstallHooks => commands::uninstall_hooks(&cfg),
+        Cmd::Hook | Cmd::Statusline { .. } => unreachable!("handled above"),
     };
     match res {
         Ok(()) => ExitCode::SUCCESS,

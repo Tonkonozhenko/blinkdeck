@@ -63,6 +63,8 @@ Changes to the copied code:
 - `power` only reports resume; the panel needs no switching off, because the HDMI signal stops in sleep
 - `port` and `flip` settings go, `output` comes; `panel_saturation` becomes `saturation` (default 1.0) and is applied to
   the picture
+- the hook rotates the event log, not the dashboard at its start: the log is also bounded while no dashboard runs, and the
+  reader finishes the rotated file, so unread events are not lost (`claude-turzx` moves them away before reading)
 - the pixel mascot is not copied: it is Anthropic artwork
 
 ### 4. A framework-free view model

@@ -3,9 +3,9 @@
 Planned Rust app (`claude-ultrawide`) that shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480
 HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB screen) and runs next to it.
 
-- Status on 2026-12-25: tracking, configuration and the `status` and `close` commands exist (task groups 1 to 3). Hooks,
-  status line, blinking, view and UI do not. Anything marked "planned" below does not exist; update this file when it
-  does.
+- Status on 2026-12-25: tracking, configuration, all commands but `run` and `render`, hooks and the status line wrapper
+  exist (task groups 1 to 4). Blinking, view and UI do not. Anything marked "planned" below does not exist; update this
+  file when it does.
 - The plan is in `openspec/changes/claude-ultrawide-dashboard/`: `proposal.md`, `design.md` (decisions and reasons),
   `specs/`, `tasks.md`.
 - Reference implementation: `../claude-turzx`, commit `7f807dd`. The tracking code comes from that commit
@@ -21,15 +21,22 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
   off-screen rendering only with the `test-support` feature.
 - Cargo workspace with three crates; `scripts/check-crate-graph.sh` (a pre-commit hook) enforces who may depend on whom,
   and that only the app uses UI or windowing crates:
-  - `crates/activity` (`claude-activity`): tracking, limits, pricing, close; planned: blink, hooks, status line. Written to
-    be used by `claude-turzx` too: no program names, default paths or configuration (the caller passes them in), Rust
-    1.100, and module names as in `claude-turzx`, which can then re-export them.
+  - `crates/activity` (`claude-activity`): tracking, limits, pricing, close, hook, status line, installing both; planned:
+    blink. Written to be used by `claude-turzx` too: no program names, default paths or configuration (the caller passes
+    them in), Rust 1.100, and module names as in `claude-turzx`, which can then re-export them.
   - `crates/core` (`claude-ultrawide-core`): config, default paths; planned: layout.
   - `crates/app` (`claude-ultrawide`): binary and CLI; planned: UI and Wayland parts.
 - `paths.rs` is hand-written on purpose: `directories` would add three crates for two XDG lookups and does not cover
   `~/.claude` or `~/` in config values.
 - `Tracker` deletes `models/<session>.json` next to `limits_file` when a session ends, so `limits_file` must never point
   at the state directory of `claude-turzx`. To compare both tools' `status --json`, copy that directory first.
+- The hook itself rotates the event log at 2 MB (`events::rotate`), so the dashboard must not trim it. `EventTail` reads
+  `events.jsonl.1` first and keeps watching it, because a hook that opened the log before the rotation still writes there.
+  Events are only lost if no reader looks while more than 2 MB arrive (about 25 days on this PC); a session that waited
+  all that time then falls back to its registry status.
+- `real_claude_turzx` in `crates/app/tests/claude_code.rs` walks through every order of installing and uninstalling both
+  tools with the real binary; it is ignored by default. Run it after changing `hooks_install.rs`:
+  `CLAUDE_TURZX=~/.cargo/bin/claude-turzx cargo test --locked -- --ignored real_claude_turzx`.
 - Monitor and desktop, observed on the target PC on 2026-12-25:
   - Output `HDMI-A-1`, EDID model `WaveShare088`, native 480x1920 at 59 Hz, rotated by KWin to a logical 1920x480 at
     scale 1. No touch device was found.
@@ -67,13 +74,29 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
 - Hook events (documented API) are the primary attention signal:
   - `PermissionRequest` and `Notification(permission_prompt)` → `needs-permission`
   - `Stop` and `idle_prompt` → `waiting-input`
+- Hooks and status line input, checked on 2026-12-25 against code.claude.com/docs (`hooks`, `statusline`). The fields we
+  read are all still documented; what matters beyond that:
+  - `Notification(permission_prompt)` comes only after about six seconds without typing, `PermissionRequest` at once. A
+    sandboxed command's network prompt sends only the notification.
+  - `Stop` does not fire after an interrupt or an API error; those fire `Interrupt` (since 2.1.335) and `StopFailure`. We
+    hook neither, so the state then comes from the registry.
+  - `idle_prompt` does not fire while a background agent runs. `quota_auto_resume_stale` means that Claude waits for Enter
+    after a usage limit; the tracker ignores it (seen once here).
+  - Hooks inside subagents carry the session id of the main session plus `agent_id`, which we do not record. So a
+    subagent's `PreToolUse` sets the whole session to working.
+  - `Stop` carries `background_tasks`, a documented alternative to reading them from the transcript. Not used.
+  - `SessionEnd` hooks share a budget of 1.5 s, raised to the highest `timeout` in the settings (ours: 2 s).
+  - `rate_limits` is absent before the first reply and drops a window after its reset. Behind a gateway it can hold only
+    `spend_limit`, which we ignore. The docs call `model.id` the current model; we take it as the selected one.
+  - Claude Code cancels a status line command that still runs at the next update, and shows nothing if it exits non-zero.
 - Plan usage (5h/weekly %) exists only in the status line stdin (`rate_limits`), so the status line has to be wrapped.
 - Both tools hook into the same `~/.claude/settings.json`. `claude-turzx` has a hook on seven events and wraps the status
-  line as `claude-turzx statusline --wrap ccstatusline` (observed 2026-12-25). Our planned wrapper goes inside that one,
+  line as `claude-turzx statusline --wrap ccstatusline` (observed 2026-12-25). Our wrapper goes inside that one,
   because `claude-turzx uninstall-hooks` only recognises its own wrapper when it is outermost:
   `claude-turzx statusline --wrap 'claude-ultrawide statusline --wrap ccstatusline'`.
-- A hook run must stay under 5 ms in release builds, and now two run per event. `claude-turzx` dispatches `hook` and
-  `statusline` in `main` before clap and logging; keep that path as cheap here.
+- A hook run must stay under 5 ms in release builds, and two run per event. `main` dispatches `hook` and `statusline`
+  before clap and logging; keep that path cheap. Measured on 2026-12-25: 1.2 to 1.7 ms including
+  process start; an empty process took 0.6 to 1.3 ms.
 - Prices in `crates/activity/src/claude/pricing.rs` were checked against the platform.claude.com pricing docs on 2026-12-25.
   Models match by substring, so a new minor version (`opus-5-6`) silently gets the price of `opus-5` until it has its own
   row, as happens in `claude-turzx` at `7f807dd`.

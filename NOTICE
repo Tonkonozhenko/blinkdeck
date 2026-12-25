@@ -5,7 +5,7 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 The licences of all Rust dependencies are in THIRD-PARTY-NOTICES.txt.
 
-The code in crates/activity, config and paths in crates/core, and the status and
-close commands in crates/app were copied from claude-turzx
+The code in crates/activity, config and paths in crates/core, and the commands and
+their tests in crates/app were copied from claude-turzx
 (https://github.com/Tonkonozhenko/claude-turzx), commit
 7f807dd1af1aecef46e88d5a16643a93e532fcac, and changed since.

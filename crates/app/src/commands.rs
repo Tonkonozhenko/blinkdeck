@@ -1,13 +1,23 @@
-//! The `status` and `close` commands.
+//! The `status`, `close`, `install-hooks` and `uninstall-hooks` commands.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use claude_activity::claude::events::EventTail;
 use claude_activity::claude::registry::read_registry;
 use claude_activity::close;
+use claude_activity::hooks_install::{self, Program};
 use claude_activity::model::{ActivitySnapshot, Session};
 use claude_activity::tracker::{Tracker, wall_clock};
 use claude_ultrawide_core::config::Config;
+
+const PROGRAM: Program = Program {
+    name: "claude-ultrawide",
+    former_names: &[],
+    // its uninstall-hooks only finds its own wrapper when that is outermost (design decision 8);
+    // turzx-claude is its former name
+    outer_wrappers: &["claude-turzx", "turzx-claude"],
+};
 
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
@@ -119,5 +129,42 @@ pub fn status(cfg: &Config, json: bool) -> Result {
         t.lines_added,
         t.lines_removed
     );
+    Ok(())
+}
+
+fn settings_file(cfg: &Config) -> PathBuf {
+    cfg.claude_dir.join("settings.json")
+}
+
+pub fn install_hooks(cfg: &Config, command: Option<String>, no_statusline: bool) -> Result {
+    let command = command.unwrap_or_else(|| hooks_install::self_command(&PROGRAM, "hook"));
+    let wrapper = (!no_statusline).then(|| hooks_install::self_command(&PROGRAM, "statusline"));
+    let out = hooks_install::install(&settings_file(cfg), &PROGRAM, &command, wrapper.as_deref())?;
+    if out.hooks > 0 {
+        println!("updated {} hook entries -> {command}", out.hooks);
+    } else {
+        println!("hooks already installed");
+    }
+    if out.statusline {
+        println!(
+            "status line now records plan usage via {}",
+            wrapper.unwrap_or_default()
+        );
+    }
+    if let Some(b) = out.backup {
+        println!("backup: {}", b.display());
+    }
+    Ok(())
+}
+
+pub fn uninstall_hooks(cfg: &Config) -> Result {
+    let out = hooks_install::uninstall(&settings_file(cfg), &PROGRAM)?;
+    println!("removed {} hook entries", out.hooks);
+    if out.statusline {
+        println!("status line no longer runs through {}", PROGRAM.name);
+    }
+    if let Some(b) = out.backup {
+        println!("backup: {}", b.display());
+    }
     Ok(())
 }

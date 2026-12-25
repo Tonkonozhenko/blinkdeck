@@ -34,16 +34,16 @@
 
 The logic of 4.1 to 4.3 goes to `crates/activity`, with program name and state directory passed in.
 
-- [ ] 4.1 Copy the hook command and event log handling with the new state directory; verify the copied tests, and measure
+- [x] 4.1 Copy the hook command and event log handling with the new state directory; verify the copied tests, and measure
       a release-build hook run under 5 ms
-- [ ] 4.2 Copy the status line wrapper; verify with a test that output and exit status of the wrapped command pass
+- [x] 4.2 Copy the status line wrapper; verify with a test that output and exit status of the wrapped command pass
       through, also when the state directory is not writable
-- [ ] 4.3 Make `install-hooks` wrap inside an existing `claude-turzx` wrapper and `uninstall-hooks` remove our layer at
+- [x] 4.3 Make `install-hooks` wrap inside an existing `claude-turzx` wrapper and `uninstall-hooks` remove our layer at
       any depth (decision 8); verify with tests for each order of installing, reinstalling and uninstalling both tools,
       and for a second run changing nothing
-- [ ] 4.4 Run `install-hooks` against a copy of the real settings file; verify with `jq` that all `claude-turzx` hooks are
+- [x] 4.4 Run `install-hooks` against a copy of the real settings file; verify with `jq` that all `claude-turzx` hooks are
       still there and that uninstalling restores the original content
-- [ ] 4.5 Document install, uninstall and coexistence with `claude-turzx` in `README.md`; verify the commands run as
+- [x] 4.5 Document install, uninstall and coexistence with `claude-turzx` in `README.md`; verify the commands run as
       written
 
 ## 5. View and screens

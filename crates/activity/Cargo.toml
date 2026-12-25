@@ -12,7 +12,10 @@ publish.workspace = true
 chrono.workspace = true
 libc.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+# settings.json keeps its key order
+serde_json = { workspace = true, features = ["preserve_order"] }
+shlex.workspace = true
+thiserror.workspace = true
 # `log`: messages also reach programs that use the `log` crate and no tracing subscriber
 tracing = { workspace = true, features = ["log"] }
 

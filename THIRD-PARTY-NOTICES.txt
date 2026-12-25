@@ -1080,7 +1080,10 @@ Used by:
 - bumpalo 3.20.4
 - cfg-if 1.0.5
 - core-foundation-sys 0.8.7
+- equivalent 1.0.3
+- hashbrown 0.17.2
 - heck 0.5.0
+- indexmap 2.15.0
 - js-sys 0.3.108
 - lazy_static 1.5.1
 - log 0.4.35
@@ -1309,6 +1312,7 @@ Used by:
 - serde_core 1.0.230
 - serde_derive 1.0.230
 - serde_json 1.0.157
+- shlex 2.0.1
 - syn 2.0.119
 - syn 3.0.10
 - thiserror-impl 2.0.24
@@ -1975,4 +1979,29 @@ not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 
+================================================================================
+zlib License
+
+Used by:
+- foldhash 0.2.0
+
+Copyright (c) 2024 Orson Peters
+
+This software is provided 'as-is', without any express or implied warranty. In
+no event will the authors be held liable for any damages arising from the use of
+this software.
+
+Permission is granted to anyone to use this software for any purpose, including
+commercial applications, and to alter it and redistribute it freely, subject to
+the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim
+    that you wrote the original software. If you use this software in a product,
+    an acknowledgment in the product documentation would be appreciated but is
+    not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+    misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
 

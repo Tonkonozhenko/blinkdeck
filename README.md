@@ -1,7 +1,7 @@
 # claude-ultrawide
 
-Shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480 monitor. In development: so far only the
-`status` and `close` commands work, there is no dashboard yet.
+Shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480 monitor. In development: tracking,
+the command line and the Claude Code hooks work, there is no dashboard yet.
 
 ```sh
 cargo install --locked --path crates/app   # -> ~/.cargo/bin/claude-ultrawide
@@ -18,6 +18,8 @@ claude-ultrawide status              # live sessions (pid, project, state, title
 claude-ultrawide status --json       # the whole activity model
 claude-ultrawide close <target>      # end one session; target = pid, session id prefix (4+ characters) or project name
 claude-ultrawide close --dormant     # end all dormant sessions
+claude-ultrawide install-hooks       # connect to Claude Code, see below
+claude-ultrawide uninstall-hooks
 ```
 
 `close` sends SIGTERM to the session's Claude Code process, waits up to 5 seconds and says whether it exited. It never
@@ -27,8 +29,37 @@ or needs permission is only closed with `--force`.
 A session is dormant when it has been waiting for you or idle for longer than `dormant_after`. IDEs often leave such
 sessions running after you close their tab.
 
-Until hooks can be installed, states come only from Claude Code's session registry, so permission prompts and plan usage
-are missing.
+## Connecting to Claude Code
+
+```sh
+claude-ultrawide install-hooks                  # hooks and status line wrapper
+claude-ultrawide install-hooks --no-statusline  # hooks only: no plan usage and no model check
+claude-ultrawide uninstall-hooks                # remove both
+```
+
+`install-hooks` adds two things to `~/.claude/settings.json` and keeps everything else:
+
+- a hook on seven events, which records the event's name, session id, time, notification type, tool name and end reason.
+  Permission prompts are only visible with it
+- a wrapper around your status line, which records plan usage and the selected model, then runs your command with the same
+  input and passes its output and exit status on
+
+A copy of the old file is saved next to it as `settings.json.claude-ultrawide-bak-<time>`. Running the command again
+changes nothing, unless the program has moved: then the paths are updated. Before `cargo uninstall`, run
+`uninstall-hooks`, or the status line stops working.
+
+What the hooks record is in `~/.local/state/claude-ultrawide/` (or below `$XDG_STATE_HOME`). The event log is moved to
+`events.jsonl.1` at 2 MB and replaces the previous one, so it takes about 4 MB at most.
+
+### Together with claude-turzx
+
+Both tools can be installed, updated and removed in any order. Each has its own hooks and its own state files. Our status
+line wrapper always goes inside the one of `claude-turzx`, because that tool only finds its own wrapper when it is the
+outer one:
+
+```
+claude-turzx statusline --wrap 'claude-ultrawide statusline --wrap ccstatusline'
+```
 
 ## Configuration
 
@@ -52,7 +83,8 @@ show_cost = true
 privacy = false               # project names instead of session titles
 ```
 
-`claude_dir`, `events_file` and `limits_file` override where Claude Code's files and our own state are read. Never point
+`claude_dir`, `events_file` and `limits_file` override where Claude Code's files and our own state are read; the hook and
+the status line wrapper always write to the default place. Never point
 the last two at the files of `claude-turzx`: the tools must not share state.
 
 ## Licence

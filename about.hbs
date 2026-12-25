@@ -1,0 +1,17 @@
+Third-party software notices for claude-ultrawide
+=================================================
+
+The claude-ultrawide binary is built from the Rust crates listed below. Each
+crate keeps its own licence.
+
+{{#each licenses}}
+================================================================================
+{{name}}
+
+Used by:
+{{#each used_by}}
+- {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+{{/each}}

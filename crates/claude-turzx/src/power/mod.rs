@@ -119,9 +119,9 @@ impl PowerState {
                 loop {
                     if let Err(e) = backend.run(&me) {
                         if warned {
-                            log::debug!("sleep backend {}: {e}", backend.name());
+                            tracing::debug!("sleep backend {}: {e}", backend.name());
                         } else {
-                            log::warn!(
+                            tracing::warn!(
                                 "sleep backend {}: {e}; the screen may stay on while the \
                                  computer sleeps (retrying every {}s)",
                                 backend.name(),
@@ -138,7 +138,7 @@ impl PowerState {
                 }
             });
         if let Err(e) = spawned {
-            log::warn!("cannot start sleep-watch thread: {e}");
+            tracing::warn!("cannot start sleep-watch thread: {e}");
         }
     }
 }
@@ -149,7 +149,7 @@ pub fn select_backend() -> Option<Box<dyn SleepBackend>> {
     return Some(Box::new(logind::LogindBackend::default()));
     #[cfg(not(target_os = "linux"))]
     {
-        log::info!("no sleep notification on this system; the screen is redrawn after wake-up");
+        tracing::info!("no sleep notification on this system; the screen is redrawn after wake-up");
         None
     }
 }

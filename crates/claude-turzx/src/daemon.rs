@@ -8,16 +8,16 @@ use turzx::diff::{TILE, area, bands, dirty_rects};
 use turzx::port::Selector;
 use turzx::{Canvas, DeviceError, Display, Orientation, RevA, Tone};
 
-use crate::blink::{BlinkController, Frame, Mode};
-use crate::claude::events::{EventTail, MAX_LOG_BYTES, rotate_if_large};
-use crate::claude::registry::read_registry;
-use crate::config::Config;
-use crate::input::{Clock, InputActivity, create_input_activity, wall_clock};
-use crate::model::ActivitySnapshot;
+use claude_activity::blink::{BlinkController, Frame, Mode};
+use claude_activity::claude::events::EventTail;
+use claude_activity::model::ActivitySnapshot;
+use claude_activity::tracker::{Tracker, wall_clock};
+use claude_display_config::Config;
+use input_idle::{Clock, InputActivity};
+
 use crate::power::{PowerState, create_power_state};
 use crate::render::renderer::{RenderOptions, Renderer};
 use crate::render::theme;
-use crate::tracker::Tracker;
 
 /// Render and blink cadence.
 pub const TICK: f64 = 0.25;
@@ -40,6 +40,8 @@ pub struct Daemon<D: Display> {
     pub tail: EventTail,
     pub renderer: Renderer,
     pub blink: BlinkController,
+    /// `None`: blink without regard to the user's input.
+    pub input: Option<InputActivity>,
     pub power: Option<PowerState>,
     /// Seconds on a clock that never jumps: paces the daemon's own timers (reconnect, registry
     /// poll). Wall time can jump an hour when NTP corrects a local-time RTC at boot.
@@ -69,11 +71,8 @@ impl<D: Display> Daemon<D> {
         input: Option<InputActivity>,
         power: Option<PowerState>,
     ) -> Self {
-        let renderer = Renderer::new(RenderOptions {
-            show_cost: cfg.show_cost,
-            privacy: cfg.privacy,
-        });
-        let blink = BlinkController::new(cfg.clone(), input);
+        let renderer = Renderer::new(RenderOptions::from(&cfg));
+        let blink = BlinkController::new(cfg.blink_settings(&cfg.turzx.brightness));
         Daemon {
             cfg,
             display,
@@ -81,6 +80,7 @@ impl<D: Display> Daemon<D> {
             tail,
             renderer,
             blink,
+            input,
             seen_resumes: power.as_ref().map_or(0, PowerState::resumes),
             power,
             mono: monotonic_clock(),
@@ -110,7 +110,8 @@ impl<D: Display> Daemon<D> {
         }
         let asleep = self.sleep_or_wake(now);
         let snap = self.snap.as_ref().expect("set above");
-        let frame = self.blink.frame(snap, now);
+        let last_input = self.input.as_ref().and_then(|i| i.last_input(now));
+        let frame = self.blink.frame(snap, now, last_input);
         if asleep {
             return frame;
         }
@@ -144,7 +145,7 @@ impl<D: Display> Daemon<D> {
                     self.display.close();
                     self.behind = false;
                     self.preempt_streak = 0;
-                    log::info!("screen off for system sleep");
+                    tracing::info!("screen off for system sleep");
                 }
                 p.confirm_off();
                 return true;
@@ -152,9 +153,9 @@ impl<D: Display> Daemon<D> {
         }
         if self.asleep || woke {
             if self.asleep {
-                log::info!("system awake: redrawing the screen");
+                tracing::info!("system awake: redrawing the screen");
             } else {
-                log::info!("paused for {paused:.0}s: redrawing the screen");
+                tracing::info!("paused for {paused:.0}s: redrawing the screen");
             }
             self.asleep = false;
             self.shadow = None;
@@ -179,8 +180,8 @@ impl<D: Display> Daemon<D> {
             if self.last_error.as_deref() != Some(&msg) {
                 // don't spam the journal every 3 s
                 match e {
-                    DeviceError::Permission(_) => log::error!("screen: {msg}"),
-                    _ => log::warn!("screen: {msg}"),
+                    DeviceError::Permission(_) => tracing::error!("screen: {msg}"),
+                    _ => tracing::warn!("screen: {msg}"),
                 }
                 self.last_error = Some(msg);
             }
@@ -188,7 +189,7 @@ impl<D: Display> Daemon<D> {
         }
         let (w, h) = self.display.size();
         if (w, h) != (theme::WIDTH, theme::HEIGHT) {
-            log::error!(
+            tracing::error!(
                 "screen: unexpected size {w}x{h}, need {}x{}",
                 theme::WIDTH,
                 theme::HEIGHT
@@ -237,7 +238,7 @@ impl<D: Display> Daemon<D> {
             Ok::<bool, DeviceError>(true)
         })();
         if !batches.is_empty() {
-            log::debug!(
+            tracing::debug!(
                 "push: {} rects, {sent} bytes, {} ms, preempted={}",
                 rects.len(),
                 started.elapsed().as_millis(),
@@ -251,7 +252,7 @@ impl<D: Display> Daemon<D> {
                 self.preempt_streak = if done { 0 } else { self.preempt_streak + 1 };
             }
             Err(e) => {
-                log::warn!("screen lost: {e}; retrying every {RECONNECT_EVERY:.0}s");
+                tracing::warn!("screen lost: {e}; retrying every {RECONNECT_EVERY:.0}s");
                 self.display.close();
                 self.behind = false;
                 self.preempt_streak = 0;
@@ -269,19 +270,9 @@ impl<D: Display> Daemon<D> {
     }
 }
 
-/// The daemon as `claude-turzx run` builds it, on any display.
+/// The daemon as `run turzx` builds it, on any display.
 pub fn build<D: Display>(cfg: &Config, display: D) -> Daemon<D> {
-    rotate_if_large(&cfg.events_file, MAX_LOG_BYTES);
-    let mut tracker = Tracker::new(
-        cfg.sessions_dir(),
-        cfg.projects_dir(),
-        Box::new(read_registry),
-    )
-    .with_limits(&cfg.limits_file)
-    .with_models(cfg.models_dir());
-    tracker.idle_threshold = cfg.session_idle_threshold;
-    tracker.dormant_after = cfg.dormant_after;
-    tracker.recent_max = cfg.recent_max;
+    let mut tracker = cfg.tracker();
     tracker.sweep_models(wall_clock());
     // replay from the start: restores attention state after a restart
     let tail = EventTail::new(&cfg.events_file, true);
@@ -290,7 +281,7 @@ pub fn build<D: Display>(cfg: &Config, display: D) -> Daemon<D> {
         display,
         tracker,
         tail,
-        Some(create_input_activity()),
+        Some(input_idle::watch(Arc::new(wall_clock))),
         Some(create_power_state()),
     )
 }
@@ -303,13 +294,13 @@ fn monotonic_clock() -> Clock {
 
 /// The configured hardware screen.
 pub fn hardware(cfg: &Config) -> RevA {
-    let o = if cfg.flip {
+    let o = if cfg.turzx.flip {
         Orientation::ReverseLandscape
     } else {
         Orientation::Landscape
     };
-    let mut screen = RevA::new(Selector::parse(&cfg.port), o);
-    screen.set_tone(Tone::saturation(cfg.panel_saturation));
+    let mut screen = RevA::new(Selector::parse(&cfg.turzx.port), o);
+    screen.set_tone(Tone::saturation(cfg.turzx.saturation));
     screen
 }
 
@@ -319,8 +310,8 @@ pub fn run<D: Display>(mut daemon: Daemon<D>) -> std::io::Result<()> {
     for sig in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(sig, stop.clone())?;
     }
-    log::info!(
-        "claude-turzx running (events: {})",
+    tracing::info!(
+        "turzx display running (events: {})",
         daemon.cfg.events_file.display()
     );
     while !stop.load(Ordering::Relaxed) {
@@ -340,23 +331,45 @@ pub fn run<D: Display>(mut daemon: Daemon<D>) -> std::io::Result<()> {
             std::thread::sleep(POLL.min(until - Instant::now()));
         }
     }
-    log::info!("signal received: shutting down");
+    tracing::info!("signal received: shutting down");
     daemon.shutdown();
-    log::info!("screen off, bye");
+    tracing::info!("screen off, bye");
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::claude::registry::RegistryEntry;
-    use crate::input::tests::TestClock;
     use chrono::{Local, NaiveDate, TimeZone};
+    use claude_activity::claude::registry::RegistryEntry;
     use serde_json::json;
     use std::cell::RefCell;
     use std::io::Write;
     use std::rc::Rc;
+    use std::sync::atomic::AtomicU64;
     use turzx::{Rect, Sim};
+
+    /// A settable clock (seconds stored as f64 bits).
+    #[derive(Clone, Default)]
+    struct TestClock(Arc<AtomicU64>);
+
+    impl TestClock {
+        fn at(t: f64) -> TestClock {
+            let c = TestClock::default();
+            c.set(t);
+            c
+        }
+        fn set(&self, t: f64) {
+            self.0.store(t.to_bits(), Ordering::SeqCst);
+        }
+        fn get(&self) -> f64 {
+            f64::from_bits(self.0.load(Ordering::SeqCst))
+        }
+        fn clock(&self) -> Clock {
+            let me = self.clone();
+            Arc::new(move || me.get())
+        }
+    }
 
     fn t0() -> f64 {
         let dt = NaiveDate::from_ymd_opt(2026, 12, 10)
@@ -457,7 +470,7 @@ mod tests {
     fn away(clock: &TestClock) -> InputActivity {
         let a = InputActivity::new(clock.clock());
         a.set_available(true);
-        a.on_idled(crate::input::ACTIVE_WINDOW);
+        a.on_idled(input_idle::ACTIVE_WINDOW);
         a
     }
 
@@ -468,23 +481,35 @@ mod tests {
         let mut env = Env::new(Some(activity.clone()), clock);
         let cfg = env.cfg.clone();
         env.run_for(1.0);
-        assert_eq!(env.daemon.display.brightness, Some(cfg.brightness));
+        assert_eq!(
+            env.daemon.display.brightness,
+            Some(cfg.turzx.brightness.normal)
+        );
 
         env.hook("PermissionRequest", Some("Bash"));
         env.run_for(2.0);
         let log = &env.daemon.display.brightness_log;
         let recent: Vec<u8> = log[log.len().saturating_sub(8)..].to_vec();
-        assert!(recent.contains(&cfg.blink_high) && recent.contains(&cfg.blink_low));
+        assert!(
+            recent.contains(&cfg.turzx.brightness.blink_high)
+                && recent.contains(&cfg.turzx.brightness.blink_low)
+        );
 
         activity.on_resumed(); // user starts typing
         let frames = env.run_for(1.0);
         let last = frames.last().unwrap();
-        assert!(last.brightness == cfg.brightness && !last.outer);
+        assert!(last.brightness == cfg.turzx.brightness.normal && !last.outer);
 
         env.hook("PreToolUse", Some("Bash")); // approved
         let frames = env.run_for(2.0);
-        assert_eq!(frames.last().unwrap().brightness, cfg.brightness);
-        assert_eq!(env.daemon.display.brightness, Some(cfg.brightness));
+        assert_eq!(
+            frames.last().unwrap().brightness,
+            cfg.turzx.brightness.normal
+        );
+        assert_eq!(
+            env.daemon.display.brightness,
+            Some(cfg.turzx.brightness.normal)
+        );
     }
 
     #[test]
@@ -616,7 +641,7 @@ mod tests {
         let snap = env.daemon.snap.as_ref().unwrap();
         assert_eq!(
             snap.live[0].state,
-            crate::model::SessionState::NeedsPermission
+            claude_activity::model::SessionState::NeedsPermission
         );
         let shown = &env.daemon.display.sim.frame;
         assert!(Some(shown) == env.daemon.shadow.as_ref());
@@ -672,7 +697,7 @@ mod tests {
         let d = &env.daemon.display;
         assert!(d.connected() && d.is_on);
         assert_eq!(d.sent[..40], full_redraw()[..]);
-        assert_eq!(d.brightness, Some(cfg.brightness));
+        assert_eq!(d.brightness, Some(cfg.turzx.brightness.normal));
     }
 
     #[test]
@@ -711,13 +736,19 @@ mod tests {
         env.run_for(2.0);
         env.clock.set(env.clock.get() + cfg.idle_timeout + 1.0);
         assert_eq!(env.run_for(1.0).last().unwrap().mode, Mode::Idle);
-        assert_eq!(env.daemon.display.brightness, Some(cfg.brightness_dim));
+        assert_eq!(
+            env.daemon.display.brightness,
+            Some(cfg.turzx.brightness.dim)
+        );
 
         let now = env.clock.get();
         env.registry.borrow_mut().push(reg("s2", "busy", now, now));
         let frames = env.run_for(3.0);
         assert_eq!(frames.last().unwrap().mode, Mode::Dashboard);
-        assert_eq!(env.daemon.display.brightness, Some(cfg.brightness));
+        assert_eq!(
+            env.daemon.display.brightness,
+            Some(cfg.turzx.brightness.normal)
+        );
     }
 
     #[test]
@@ -732,12 +763,18 @@ mod tests {
         // left waiting past dormant_after: the session no longer keeps the dashboard on
         env.clock.set(env.clock.get() + cfg.dormant_after + 1.0);
         assert_eq!(env.run_for(1.0).last().unwrap().mode, Mode::Idle);
-        assert_eq!(env.daemon.display.brightness, Some(cfg.brightness_dim));
+        assert_eq!(
+            env.daemon.display.brightness,
+            Some(cfg.turzx.brightness.dim)
+        );
 
         env.hook("UserPromptSubmit", None);
         let frames = env.run_for(3.0);
         assert_eq!(frames.last().unwrap().mode, Mode::Dashboard);
-        assert_eq!(env.daemon.display.brightness, Some(cfg.brightness));
+        assert_eq!(
+            env.daemon.display.brightness,
+            Some(cfg.turzx.brightness.normal)
+        );
     }
 
     #[test]

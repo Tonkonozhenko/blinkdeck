@@ -1,0 +1,33 @@
+[package]
+name = "claude-ultrawide"
+description = "Claude Code session activity on a 1920x480 monitor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-channel.workspace = true
+claude-activity.workspace = true
+claude-display-config.workspace = true
+claude-ultrawide-core.workspace = true
+gpui.workspace = true
+gpui_platform.workspace = true
+input-idle.workspace = true
+libc.workspace = true
+signal-hook.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+wayland-client.workspace = true
+wayland-protocols.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

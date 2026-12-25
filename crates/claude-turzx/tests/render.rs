@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use claude_turzx::model::{ActivitySnapshot, SessionState};
+use claude_activity::model::{ActivitySnapshot, SessionState};
 use claude_turzx::render::demo::{scenario, session};
 use claude_turzx::render::renderer::{RenderOptions, Renderer};
 use claude_turzx::render::theme as th;

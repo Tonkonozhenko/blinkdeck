@@ -36,13 +36,18 @@ pub struct LogindBackend {
 impl LogindBackend {
     async fn take_lock(&mut self, mgr: &ManagerProxy<'_>) -> Option<zbus::OwnedFd> {
         match mgr
-            .inhibit("sleep", "claude-turzx", "turn the USB screen off", "delay")
+            .inhibit(
+                "sleep",
+                "claude-external-display",
+                "turn the USB screen off",
+                "delay",
+            )
             .await
         {
             Ok(fd) => Some(fd),
             Err(e) => {
                 if !self.lock_warned {
-                    log::warn!(
+                    tracing::warn!(
                         "no sleep delay lock from logind ({e}); the screen may stay on if the \
                          computer sleeps too fast"
                     );
@@ -59,22 +64,24 @@ impl LogindBackend {
         // subscribe before taking the lock, so no sleep can slip in between
         let mut signals = mgr.receive_prepare_for_sleep().await?;
         let mut lock = self.take_lock(&mgr).await;
-        log::info!("watching for system sleep (logind)");
+        tracing::info!("watching for system sleep (logind)");
         while let Some(signal) = next(&mut signals).await {
             if signal.args()?.start {
-                log::info!("system going to sleep: turning the screen off");
+                tracing::info!("system going to sleep: turning the screen off");
                 power.enter_sleep();
                 // wait off the connection's thread: the future must not block it
                 let held = lock.take();
                 let p = power.clone();
                 std::thread::spawn(move || {
                     if !p.wait_off(OFF_TIMEOUT) {
-                        log::warn!("screen not off within {OFF_TIMEOUT:?}; letting sleep go on");
+                        tracing::warn!(
+                            "screen not off within {OFF_TIMEOUT:?}; letting sleep go on"
+                        );
                     }
                     drop(held);
                 });
             } else {
-                log::info!("system resumed");
+                tracing::info!("system resumed");
                 power.resume();
                 if lock.is_none() {
                     lock = self.take_lock(&mgr).await;

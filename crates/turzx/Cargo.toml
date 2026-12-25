@@ -3,6 +3,7 @@ name = "turzx"
 description = "Drive Turing / TURZX rev-A USB IPS screens: discovery, protocol, canvas and dirty-rect updates"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 repository.workspace = true
@@ -18,3 +19,6 @@ tiny-skia.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

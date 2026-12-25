@@ -1,0 +1,25 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install
+      # fontconfig and xkbcommon to build GPUI, software Vulkan for the image tests
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.22.3,cargo-about@0.9.3
+      - run: pipx run pre-commit==4.7.0 run --all-files --show-diff-on-failure
+      - run: cargo test --workspace --locked

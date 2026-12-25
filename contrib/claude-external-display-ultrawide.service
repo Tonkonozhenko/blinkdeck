@@ -1,0 +1,14 @@
+[Unit]
+Description=Claude Code activity on the 1920x480 monitor
+Documentation=https://github.com/Tonkonozhenko/claude-external-display
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.cargo/bin/claude-external-display run ultrawide
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+
+[Install]
+WantedBy=graphical-session.target

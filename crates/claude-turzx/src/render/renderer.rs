@@ -8,7 +8,8 @@ use turzx::{Canvas, HAlign, Rgb, VAlign};
 
 use super::format::{fmt_duration, fmt_elapsed, fmt_reset, fmt_tokens, hhmm, model_short};
 use super::theme::{self as th, Face, font};
-use crate::model::{ActivitySnapshot, Session, SessionState};
+use claude_activity::model::{ActivitySnapshot, Session, SessionState};
+use claude_display_config::Config;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RenderOptions {
@@ -21,6 +22,15 @@ impl Default for RenderOptions {
         RenderOptions {
             show_cost: true,
             privacy: false,
+        }
+    }
+}
+
+impl From<&Config> for RenderOptions {
+    fn from(cfg: &Config) -> Self {
+        RenderOptions {
+            show_cost: cfg.show_cost,
+            privacy: cfg.privacy,
         }
     }
 }

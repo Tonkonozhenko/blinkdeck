@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 use turzx::{Font, Rect, Rgb};
 
-use crate::model::SessionState;
+use claude_activity::model::SessionState;
 
 pub const WIDTH: u32 = 480;
 pub const HEIGHT: u32 = 320;

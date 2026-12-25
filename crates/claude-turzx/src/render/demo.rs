@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use chrono::{Local, NaiveDate, TimeZone};
 
 use super::renderer::{RenderOptions, Renderer};
-use crate::model::{
+use claude_activity::model::{
     ActivitySnapshot, DailyTotals, LimitWindow, PlanLimits, RecentSession, Session,
     SessionState as S, Usage,
 };
@@ -56,6 +56,7 @@ pub fn session(
         remote: false,
         experiment: false,
         model_mismatch: false,
+        selected_model: None,
         usage: Usage::default(),
     }
 }

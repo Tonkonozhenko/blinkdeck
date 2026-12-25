@@ -2,7 +2,7 @@
 
 use chrono::{Local, TimeZone};
 
-use crate::model::{Session, SessionState};
+use claude_activity::model::{Session, SessionState};
 
 /// Compact duration: `42s`, `18m`, `1h 05m`, `2d 3h`.
 pub fn fmt_duration(seconds: f64) -> String {
@@ -101,7 +101,13 @@ pub fn hhmm(ts: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::tests::mk;
+    use crate::render::demo::{now, session};
+
+    /// `state` since `wait` seconds, or running for that long.
+    fn elapsed(state: SessionState, wait: f64) -> String {
+        let s = session("a", "t", "p", state, wait, wait, "m", None);
+        fmt_elapsed(&s, now())
+    }
 
     #[test]
     fn durations() {
@@ -115,20 +121,11 @@ mod tests {
     #[test]
     fn elapsed_by_state() {
         use SessionState::*;
-        assert_eq!(
-            fmt_elapsed(&mk("a", WaitingInput, 0.0, 815.0), 1000.0),
-            "3:05"
-        );
-        assert_eq!(
-            fmt_elapsed(&mk("a", NeedsPermission, 0.0, 0.0), 7200.0),
-            "2h 00m"
-        );
-        assert_eq!(fmt_elapsed(&mk("a", Working, 978.0, 978.0), 1000.0), "22s");
-        assert_eq!(
-            fmt_elapsed(&mk("a", Working, 748.0, 748.0), 1000.0),
-            "4m 12s"
-        );
-        assert_eq!(fmt_elapsed(&mk("a", Idle, 0.0, 0.0), 2280.0), "38m");
+        assert_eq!(elapsed(WaitingInput, 185.0), "3:05");
+        assert_eq!(elapsed(NeedsPermission, 7200.0), "2h 00m");
+        assert_eq!(elapsed(Working, 22.0), "22s");
+        assert_eq!(elapsed(Working, 252.0), "4m 12s");
+        assert_eq!(elapsed(Idle, 2280.0), "38m");
     }
 
     #[test]

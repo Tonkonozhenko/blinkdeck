@@ -157,7 +157,8 @@ on this PC services have started before the Wayland socket existed.
 - [Windows opened on the Waveshare output are hidden behind the dashboard] → Accepted: the user wants it to own the
   screen. README tells how to stop the service.
 - [GPUI shows garbled text after sleep on NVIDIA, upstream issue #115] → The window is reopened after resume, which
-  gives it new textures. Whether that suffices is tested in 6.1.
+  gives it new textures. The text was intact after a short
+  suspend (deep) on the target PC on 2026-12-25.
 - [Off-screen images differ between GPUs] → Golden images are always rendered with software Vulkan.
 - [`render --demo` and `run --simulate` depend on GPUI's feature `test-support`] → Checked on 2026-12-25 and fit for the
   release binary: GPUI keeps test behaviour behind run-time checks for its test dispatcher, and says in its source that

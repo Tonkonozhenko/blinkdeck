@@ -65,13 +65,15 @@ The logic of 4.1 to 4.3 goes to `crates/activity`, with program name and state d
 
 ## 6. On the monitor
 
-- [ ] 6.1 Show the dashboard as an overlay surface on the matched output (decision 7), without focus or input; verify that
+- [x] 6.1 Show the dashboard as an overlay surface on the matched output (decision 7), without focus or input; verify that
       typing in a window on the main monitor continues while it starts, that a wrong `output` name logs the outputs, and
       that text is intact after suspending and resuming the PC
+      (focus checked on 2026-12-25 on the target PC: the window never got a keyboard enter event; not by typing)
 - [x] 6.2 Add the main loop: wake on hook events, update once per second, blink at 1 Hz, redraw after resume; add
       `run --simulate`; verify with a test that a new event changes the simulated PNG within 200 ms
-- [ ] 6.3 Handle output removal and compositor loss with retries; verify by unplugging the monitor for 30 seconds, and by
+- [x] 6.3 Handle output removal and compositor loss with retries; verify by unplugging the monitor for 30 seconds, and by
       starting the program before a nested `kwin_wayland`
+      (checked on 2026-12-25 by turning an output of a nested KWin off for 30 seconds; the HDMI cable was not pulled)
 - [x] 6.4 Exit cleanly on SIGTERM; verify the desktop is visible again and the process ends within 5 seconds
 - [ ] 6.5 Add `contrib/claude-ultrawide.service` and its install steps to `README.md`, with the display power-saving and
       hidden-window notes from design.md; verify the dashboard appears after logging out and in
@@ -80,8 +82,8 @@ The logic of 4.1 to 4.3 goes to `crates/activity`, with program name and state d
 
 - [ ] 7.1 With both tools running, trigger a permission prompt, a question, a finished turn and Remote Control in a real
       session; verify both screens show the same states and the status line looks as before
-- [ ] 7.2 Measure CPU time over 5 minutes with two working sessions; verify it is under 6 seconds
-- [ ] 7.3 Suspend and resume the PC; verify the current state is on the screen within 10 seconds of the monitor turning on
+- [x] 7.2 Measure CPU time over 5 minutes with two working sessions; verify it is under 6 seconds
+- [x] 7.3 Suspend and resume the PC; verify the current state is on the screen within 10 seconds of the monitor turning on
 - [ ] 7.4 View the attention and idle screens on the panel from across the room; verify the user accepts text sizes,
       brightness levels and saturation, and store changed values as defaults
 

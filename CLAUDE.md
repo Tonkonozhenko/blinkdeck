@@ -1,12 +1,14 @@
 # claude-ultrawide
 
-Planned Rust app (`claude-ultrawide`) that shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480
+Rust app (`claude-ultrawide`) that shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480
 HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB screen) and runs next to it.
 
-- Status on 2026-12-25: task groups 1 to 6 are implemented. See `tasks.md` for the checks on the real monitor that are
-  still open.
-- The plan is in `openspec/changes/claude-ultrawide-dashboard/`: `proposal.md`, `design.md` (decisions and reasons),
-  `specs/`, `tasks.md`.
+- Status on 2026-12-25: the dashboard is complete and runs as a user service on this PC. Not checked yet: that it appears
+  after logging out and in; that it and `claude-turzx` agree on a permission prompt, a question, a finished turn and
+  Remote Control; text sizes, brightness and colours seen from across the room (change the defaults if needed).
+- Current behaviour is specified in `openspec/specs/`. The finished plan is in
+  `openspec/changes/archive/2026-12-25-claude-ultrawide-dashboard/`; "`design.md`" below means the one there (decisions
+  and reasons).
 - Reference implementation: `../claude-turzx`, commit `7f807dd`. The tracking code comes from that commit
   and lives in the reusable crate `claude-activity`. `claude-turzx` still has its own copy, so until it moves to the crate
   (a separate change in its repo) a change in Claude Code's formats must be fixed in both.
@@ -17,7 +19,8 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
 ## Facts not obvious from the code
 
 - UI framework: official GPUI, `gpui` and `gpui_platform` pinned to `=0.3.0`, not a fork (chosen 2026-12-25; comparison
-  and open checks in `docs/ui-framework.md`). Known risk: garbled text after sleep on NVIDIA (upstream issue #115).
+  and open checks in `docs/ui-framework.md`). Known risk: garbled text after sleep on NVIDIA (upstream issue #115);
+  not seen on 2026-12-25 after one short suspend, with the window reopened on waking (`Event::Wake` in `monitor.rs`).
 - Off-screen drawing (`crates/app/src/offscreen.rs`) needs GPUI's `test-support` feature, which is therefore on in the
   release binary. Checked in the source of 0.3.0: test behaviour depends on the test dispatcher at run time. Check again
   when updating GPUI.

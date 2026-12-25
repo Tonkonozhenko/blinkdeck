@@ -11,8 +11,9 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
 - Reference implementation: `../claude-turzx`, commit `7f807dd`. The tracking code comes from that commit
   and lives in the reusable crate `claude-activity`. `claude-turzx` still has its own copy, so until it moves to the crate
   (a separate change in its repo) a change in Claude Code's formats must be fixed in both.
-- Visual reference: [Figma](https://www.figma.com/design/Op7sQVSaK3lBS5k3XGSnqi), pages "Screens" and "Components". The
-  page "Directions" holds alternatives that were not chosen.
+- Visual reference: [mockup](https://claude.ai/artifact/7Z5YweKth83oo4Ae31EGcL) (private), with layout and colours in
+  `design.md` decisions 5 and 6. The [Figma file](https://www.figma.com/design/Op7sQVSaK3lBS5k3XGSnqi) shows the earlier,
+  replaced design; its MCP call limit (Starter plan) was used up on 2026-12-25.
 
 ## Facts not obvious from the code
 

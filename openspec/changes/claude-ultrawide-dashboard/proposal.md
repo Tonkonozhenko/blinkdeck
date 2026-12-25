@@ -20,8 +20,8 @@ readable from across the room, but `claude-turzx` can only drive its own serial 
   - CLI: `run`, `run --simulate`, `status [--json]`, `close`, `render --demo`, `install-hooks`, `uninstall-hooks`
 - The larger screen additionally shows, from data already tracked: tokens, cost and lines per session, several finished
   sessions instead of one, and when the weekly limit resets.
-- New visual design (tiles, one per session), not derived from the `claude-turzx` screens:
-  [Figma](https://www.figma.com/design/Op7sQVSaK3lBS5k3XGSnqi).
+- New visual design (horizontal tiles of one size, one per session), not derived from the `claude-turzx` screens:
+  [mockup](https://claude.ai/artifact/7Z5YweKth83oo4Ae31EGcL).
 - Runs next to `claude-turzx`: both can be installed, running and uninstalled independently.
 - The tracking logic is a crate of its own, `claude-activity`, that `claude-turzx` can use later. `claude-turzx` is not
   changed here.

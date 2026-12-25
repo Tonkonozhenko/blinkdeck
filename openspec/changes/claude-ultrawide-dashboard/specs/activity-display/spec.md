@@ -43,34 +43,36 @@ The system SHALL keep running when the monitor is unplugged or the compositor is
 ### Requirement: Session tiles
 While a live session exists, the system SHALL show one tile per session, in the order defined by activity tracking, with state label, detail, elapsed time, title, project, model, tokens, cost and lines changed. Elapsed time SHALL be the waiting time for sessions that wait or are idle, and the running time otherwise.
 
+All session tiles on a screen SHALL be wider than tall and have the same size.
+
 #### Scenario: Three working sessions
 - **WHEN** three sessions are working
-- **THEN** three full-height tiles are shown, each with all of its details
+- **THEN** three tiles of the same size are shown, each with all of its details
 
 #### Scenario: Long title
-- **WHEN** a title does not fit on one line of its tile
-- **THEN** it wraps, and is cut with an ellipsis only after the last line that fits
+- **WHEN** a title does not fit on the title line of its tile
+- **THEN** it is cut with an ellipsis
 
 ### Requirement: States are distinct without colour
-Each state SHALL have its own text label and colour: "Needs permission" red, "Your turn" amber, "Working" blue, "Idle" grey. Tiles of sessions that need attention SHALL be filled with the state colour; other tiles SHALL be dark.
+Each state SHALL have its own text label, icon and colour: "Needs permission" red, "Your turn" amber, "Working" blue, "Idle" grey. Tiles of sessions that need attention SHALL be filled with the state colour; other tiles SHALL be dark.
 
 #### Scenario: Permission prompt
 - **WHEN** a session needs permission to run `Bash`
 - **THEN** its tile is filled red and reads "Needs permission", "to run Bash" and the time waited
 
-### Requirement: Lead tile
-When any session needs attention, the first one SHALL get a tile at least twice as wide as the other session tiles.
+### Requirement: Attention first
+Sessions that need attention SHALL be placed before all others, in tiles of the same size as the others.
 
 #### Scenario: One of four needs attention
 - **WHEN** four sessions are live and one needs permission
-- **THEN** that session's tile comes first and is at least twice as wide as each of the others
+- **THEN** that session's tile comes first and has the same size as the others
 
 ### Requirement: Many sessions
-When full-height tiles would become narrower than 220 px, sessions that do not need attention SHALL share a column in pairs, showing at least state, elapsed time, title and project. Sessions that still do not fit SHALL be counted as "+N more". Sessions that need attention SHALL be placed first.
+Up to six tiles SHALL be shown in two columns. When live sessions and the dormant count need more, the system SHALL use three columns with up to nine tiles, showing at least state, elapsed time, title, project and model. Live sessions that still do not fit SHALL be counted as "+N more" in the last tile.
 
-#### Scenario: Nine sessions
-- **WHEN** nine sessions are live and two of them need attention
-- **THEN** those two have full-height tiles, the others are paired, and any that do not fit are counted as "+N more"
+#### Scenario: Eleven sessions
+- **WHEN** eleven sessions are live and two of them need attention
+- **THEN** those two come first, eight sessions have a tile, and the last tile shows "+3 more"
 
 ### Requirement: Dormant count
 Dormant sessions SHALL NOT get a tile. When any exist, the session area SHALL show "N dormant".
@@ -79,16 +81,16 @@ Dormant sessions SHALL NOT get a tile. When any exist, the session area SHALL sh
 - **WHEN** one session is working and two are dormant
 - **THEN** one session tile and "2 dormant" are shown
 
-### Requirement: Finished sessions tile
-When session tiles leave enough room, the system SHALL list finished sessions with title, project, duration and end time.
+### Requirement: Finished sessions
+Finished sessions SHALL fill the tiles that live sessions leave free, newest first, with title, project, duration, cost and end time. Those that do not fit SHALL be counted as "N more finished". They SHALL look different from live sessions and SHALL NOT make the other tiles smaller.
 
 #### Scenario: Calm afternoon
-- **WHEN** two sessions are working and four finished today
-- **THEN** the finished sessions are listed next to the two tiles
+- **WHEN** two sessions are working and three finished today
+- **THEN** the three finished sessions are shown in tiles after the two working ones
 
 #### Scenario: No room
-- **WHEN** session tiles need the whole session area
-- **THEN** no finished sessions are listed
+- **WHEN** live sessions need all tiles
+- **THEN** no finished sessions are shown
 
 ### Requirement: No live sessions
 When no session is live but one finished within the idle timeout, the system SHALL show "No live sessions" with the time since the last one ended, and the finished sessions.
@@ -109,7 +111,7 @@ The dashboard SHALL always show the time and date, plan usage, and today's sessi
 - **THEN** no limits are shown and today's totals take their place
 
 ### Requirement: Session markers
-A tile SHALL show an icon while Remote Control is connected, an "EXP" tag while the session is in an experiment, and a warning icon with the served and selected model on a model mismatch. Half-height tiles SHALL show the Remote Control and warning icons only. Markers SHALL follow a change within 2 seconds and SHALL also show in privacy mode.
+A tile SHALL show an icon while Remote Control is connected, an "EXP" tag while the session is in an experiment, and a warning icon with the served and selected model on a model mismatch. In three columns the warning SHALL show the served model only. Markers SHALL follow a change within 2 seconds and SHALL also show in privacy mode.
 
 #### Scenario: Model mismatch
 - **WHEN** Opus 5.5 is selected and Sonnet 5.5 replied

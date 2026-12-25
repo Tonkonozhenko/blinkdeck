@@ -12,8 +12,9 @@ reference for behaviour and the source of the tracking code. Observed on the tar
 - `claude-turzx` is running, has a hook on all seven events, and wraps the status line as
   `claude-turzx statusline --wrap ccstatusline`.
 
-Visual reference: [Figma](https://www.figma.com/design/Op7sQVSaK3lBS5k3XGSnqi), page "Screens" (eight states), page
-"Components" (tiles, rail, colour variables, text styles). Page "Directions" holds two alternatives that were not chosen.
+Visual reference: [mockup](https://claude.ai/artifact/7Z5YweKth83oo4Ae31EGcL) (private, five screens at
+1920×480, 2026-12-25). It replaces the [Figma file](https://www.figma.com/design/Op7sQVSaK3lBS5k3XGSnqi),
+which still shows the earlier layout with a wide lead tile.
 
 ## Goals / Non-Goals
 
@@ -72,21 +73,39 @@ Changes to the copied code:
 finished strings, rail contents, picture brightness, frame colour. The UI only draws it. Layout and texts are then tested
 as plain data, and golden PNGs cover drawing only.
 
-### 5. Layout
-All in logical pixels. Outer padding 16, gap 12, rail 392 wide on the right, session area 1484×448.
+### 5. Layout: horizontal tiles of one size
+All in logical pixels. Outer padding 16, gap 12, rail 392 wide on the right, session area 1484×448. The user chose this
+on 2026-12-25 over a wide lead tile with half-height pairs, and over 3×2 taller tiles.
 
-- Let *n* be the number of columns beside the lead tile. Lead width = max(530, 2.1 × column width); the columns share the
-  rest equally. Without attention there is no lead tile and all columns are equal.
-- Full-height tiles as long as columns are at least 220 wide: six sessions without a lead, five with one. Beyond that,
-  sessions that do not need attention pair up at half height, from the end of the order.
-- If sessions that need attention alone exceed the columns, the later ones pair up too, still filled.
-- The last half cell shows "+N more" and "N dormant" when needed. If the finished tile is shown, "N dormant" is at its
-  foot instead. If neither exists and there are dormant sessions, the last tile is halved to make room.
-- The finished tile takes one 290 px column when there are at most three live sessions without attention, or at most two
-  with it.
+- All tiles on a screen have the same size, in three rows, filled row by row in the tracker's order.
+- Two columns (736×141) hold up to six cells, three columns (about 487×141) up to nine. Live sessions count as one cell
+  each, plus one summary cell if there are dormant sessions; more than six cells switch to three columns.
+- The summary cell is always the last one. It shows "+N more" for live sessions that do not fit, "N more finished" and
+  "N dormant", each only when needed.
+- Finished sessions fill the cells that are left, newest first. They never cause a switch to three columns.
+- Without live sessions the first cell says "No live sessions", and finished ones follow.
+- A tile has a state icon block on the left (96 wide, 76 in three columns), then a line with state, detail and markers, one
+  line of title, and a line of details; the elapsed time is large at the top right. Three-column tiles leave out tokens,
+  cost and lines. A long project name is cut before anything else in the details.
 
 ### 6. Attention is a filled tile, and brightness is part of the picture
-Colour area is what is visible from a distance, so a waiting session fills its tile instead of getting a border. Without
+Colour area is what is visible from a distance, so a waiting session fills its tile instead of getting a border. Only
+those tiles, the blink frame, the model warning and high plan usage have strong colours. All else is muted: many hues, but
+dark or low in saturation (user's wish, 2026-12-25).
+
+| State | Tile | Icon block | Icon |
+|---|---|---|---|
+| Needs permission | `#B8382F` | `#8F2820` | `#FFFFFF` |
+| Your turn | `#D9A03A` | `#B57F22` | `#1F1300` |
+| Working | `#151D2E` | `#263C66` | `#A9C3F2` |
+| Idle | `#19191F` | `#2E2D38` | `#A6A3B5` |
+| Finished | `#131E1B` | `#1E4236` | `#8CCBB0` |
+
+In dark tiles the project icon is `#C9AB6E` and the model icon has a colour per family: Opus `#B3A0D6`, Sonnet `#7DB7C4`,
+Haiku `#A5BC7C`, Fable `#CC97B1`. Icons for tokens, cost and lines are neutral `#8E99B3`. In filled tiles everything has
+the text colour.
+
+Without
 backlight control all brightness levels are a factor on the drawn picture. Defaults: normal 100 %, idle 35 %, blink 100 %
 and 35 %. KWin's per-output brightness was rejected: it changes the user's saved display settings, and a crash would leave
 them changed.
@@ -109,9 +128,18 @@ depth. State lives in `~/.local/state/claude-ultrawide/`, so neither tool reads 
 
 ### 9. Typeface: Sofia Sans
 Semi Condensed for text, Extra Condensed for numerals. SIL OFL, bundled unmodified, covers Cyrillic session titles, and
-the narrow widths suit tall tiles. The smallest text is 21 px.
+the narrow widths leave room for long titles. The smallest text is 21 px.
 
-### 10. systemd user service bound to the graphical session
+### 10. Icons: Lucide, bundled as SVG
+GPUI 0.3.0 has no icon set, only an `svg()` element that draws an SVG in one colour, the text colour. That fits Lucide's
+single-colour line icons. Only the SVG files in use are bundled, with their licence (ISC, allowed in `deny.toml`). KubePulse
+shows the same icons through `gpui-kit` 0.9.1 (`IconName`, `AllAssets`). Its asset crate cannot be used here: it is built
+on the fork `gpui-pre` 0.3.12, not on the official `gpui` (decision 1), and about 25 files do not justify a dependency.
+
+Embed the files with `include_bytes!` and pass them to `svg().data()`. With `svg().path()`, a missing asset source or file
+draws nothing and reports no error, as happened in KubePulse.
+
+### 11. systemd user service bound to the graphical session
 `WantedBy=graphical-session.target`, restart on failure. The app still retries the compositor connection itself, because
 on this PC services have started before the Wayland socket existed.
 

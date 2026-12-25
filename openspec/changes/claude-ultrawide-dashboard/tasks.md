@@ -49,19 +49,18 @@ The logic of 4.1 to 4.3 goes to `crates/activity`, with program name and state d
 ## 5. View and screens
 
 - [ ] 5.1 Copy the blink logic (to `crates/activity`) and the input-time source (to `crates/app`); verify the copied tests, including the late-compositor one
-- [ ] 5.2 Implement the `View` in `core` with the layout rules of decision 5; verify with tests for 0, 1, 3, 6 and 7
-      sessions without attention, 1, 5, 6 and 12 with attention, seven sessions all needing attention, dormant sessions in
-      each of their three places, privacy mode and hidden cost
-- [ ] 5.3 Bundle the Sofia Sans fonts with their licence and define colours and text sizes from the Figma variables and
-      styles; verify the font files are byte-identical to the upstream release
+- [ ] 5.2 Implement the `View` in `core` with the layout rules of decision 5; verify with tests for 0, 1, 3, 6, 7, 9
+      and 10 live sessions, 6 with dormant ones, 12 all needing attention, finished sessions filling free tiles and not
+      fitting, equal tile sizes in every case, privacy mode and hidden cost
+- [ ] 5.3 Bundle the Sofia Sans fonts and the Lucide icons in use with their licences, and define colours and text sizes
+      from decision 6 and the mockup; verify the font and icon files are byte-identical to the upstream releases
 - [ ] 5.4 Add `gpui` and `gpui_platform` `=0.3.0` and render one tile off-screen without a display server; verify two runs
       with software Vulkan give identical PNGs with correct kerning, `cargo deny` accepts the licences, and the
       `test-support` feature is fit for the release binary (else stop and ask the user)
-- [ ] 5.5 Draw tiles in all sizes, states and markers; verify with golden PNGs reviewed against the Figma "Components"
-      page
-- [ ] 5.6 Draw rail, finished tile, empty screen and idle screen, plus brightness, saturation and attention frame; verify
-      with golden PNGs for all eight Figma screens
-- [ ] 5.7 Add `render --demo`; verify it writes the eight screens with `WAYLAND_DISPLAY` and `DISPLAY` unset, and add the
+- [ ] 5.5 Draw tiles in both sizes, all states and markers; verify with golden PNGs reviewed against the mockup
+- [ ] 5.6 Draw rail, finished and summary tiles, empty screen and idle screen, plus brightness, saturation and attention
+      frame; verify with golden PNGs reviewed against the mockup's five screens
+- [ ] 5.7 Add `render --demo`; verify it writes the reference screens with `WAYLAND_DISPLAY` and `DISPLAY` unset, and add the
       images to `README.md`
 
 ## 6. On the monitor

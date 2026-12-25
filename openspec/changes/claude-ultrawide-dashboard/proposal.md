@@ -23,7 +23,8 @@ readable from across the room, but `claude-turzx` can only drive its own serial 
 - New visual design (tiles, one per session), not derived from the `claude-turzx` screens:
   [Figma](https://www.figma.com/design/Op7sQVSaK3lBS5k3XGSnqi).
 - Runs next to `claude-turzx`: both can be installed, running and uninstalled independently.
-- The tracking code is an independent copy; `claude-turzx` is not changed.
+- The tracking logic is a crate of its own, `claude-activity`, that `claude-turzx` can use later. `claude-turzx` is not
+  changed here.
 - The UI is built with the official GPUI crates (see `docs/ui-framework.md`).
 
 Not carried over, because the desktop already does it for an HDMI monitor: serial port selection, 180° rotation

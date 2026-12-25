@@ -15,20 +15,24 @@
 - [x] 2.3 Update `CLAUDE.md`: the crates and checks that now exist are no longer "planned"; verify each file path it
       names exists
 
-## 3. Tracking and command line (`core`)
+## 3. Tracking and command line
 
-- [ ] 3.1 Copy the Claude data readers, `model` and `tracker` with their tests, and name the source commit in `NOTICE`;
+- [x] 3.1 Copy the Claude data readers, `model` and `tracker` with their tests, and name the source commit in `NOTICE`;
       verify `cargo test -p claude-ultrawide-core`
-- [ ] 3.2 Expose the selected model next to the served one on a mismatch; verify with tests for the scenarios of
+- [x] 3.2 Expose the selected model next to the served one on a mismatch; verify with tests for the scenarios of
       "Model mismatch"
-- [ ] 3.3 Copy `config` and `paths` with the new file locations; replace `port` and `flip` by `output`, rename
+- [x] 3.3 Copy `config` and `paths` with the new file locations; replace `port` and `flip` by `output`, rename
       `saturation`, set the brightness defaults of decision 6; verify with tests for defaults, `output`, and an
       out-of-range brightness naming its key
-- [ ] 3.4 Add the `status` and `close` commands; verify the copied close tests pass, and that `status --json | jq .`
+- [x] 3.4 Add the `status` and `close` commands; verify the copied close tests pass, and that `status --json | jq .`
       matches `claude-turzx status --json` for the sessions live at that moment
-- [ ] 3.5 Document configuration, `status` and `close` in `README.md`; verify the example configuration loads
+- [x] 3.5 Document configuration, `status` and `close` in `README.md`; verify the example configuration loads
+- [x] 3.6 Move the readers, `model`, `tracker` and `close` into the reusable crate `crates/activity` (decision 3); verify
+      that a scratch copy of `claude-turzx` passes its tests with its own modules replaced by the crate
 
 ## 4. Claude Code integration
+
+The logic of 4.1 to 4.3 goes to `crates/activity`, with program name and state directory passed in.
 
 - [ ] 4.1 Copy the hook command and event log handling with the new state directory; verify the copied tests, and measure
       a release-build hook run under 5 ms
@@ -44,7 +48,7 @@
 
 ## 5. View and screens
 
-- [ ] 5.1 Copy the blink logic and input-time source; verify the copied tests, including the late-compositor one
+- [ ] 5.1 Copy the blink logic (to `crates/activity`) and the input-time source (to `crates/app`); verify the copied tests, including the late-compositor one
 - [ ] 5.2 Implement the `View` in `core` with the layout rules of decision 5; verify with tests for 0, 1, 3, 6 and 7
       sessions without attention, 1, 5, 6 and 12 with attention, seven sessions all needing attention, dormant sessions in
       each of their three places, privacy mode and hidden cost

@@ -1,12 +1,15 @@
 #!/usr/bin/env sh
-# Keep UI and windowing out of the core crate (design decision 2).
+# Keep UI and windowing out of all crates but the app, and claude-activity free of our other
+# crates, so that other programs can use it (design decisions 2 and 3).
 # Every workspace crate must be listed here; changing the table is a deliberate edit.
 set -eu
 cd "$(dirname "$0")/.."
 metadata=$(cargo metadata --format-version 1 --locked --no-deps)
 errors=$(printf "%s" "$metadata" | jq -r '
   # workspace crate -> workspace crates it may depend on
-  { "claude-ultrawide-core": [], "claude-ultrawide": ["claude-ultrawide-core"] } as $allowed
+  { "claude-activity": [],
+    "claude-ultrawide-core": ["claude-activity"],
+    "claude-ultrawide": ["claude-activity", "claude-ultrawide-core"] } as $allowed
   # external crates that only the app may use, by name prefix
   | ["gpui", "wayland", "smithay", "winit", "wgpu"] as $ui
   | [.packages[].name] as $ws

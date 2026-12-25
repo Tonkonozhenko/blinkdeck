@@ -1,1 +1,5 @@
-//! Claude Code activity tracking and dashboard logic, without any UI or windowing dependency.
+//! Dashboard logic of `claude-ultrawide`, without any UI or windowing dependency. Tracking is in
+//! `claude-activity`.
+
+pub mod config;
+pub mod paths;

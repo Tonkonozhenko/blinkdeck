@@ -3,13 +3,14 @@
 Planned Rust app (`claude-ultrawide`) that shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480
 HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB screen) and runs next to it.
 
-- Status on 2026-12-25: the workspace and its checks exist, both crates are empty shells. Anything marked "planned"
-  below does not exist; update this file when it does.
+- Status on 2026-12-25: tracking, configuration and the `status` and `close` commands exist (task groups 1 to 3). Hooks,
+  status line, blinking, view and UI do not. Anything marked "planned" below does not exist; update this file when it
+  does.
 - The plan is in `openspec/changes/claude-ultrawide-dashboard/`: `proposal.md`, `design.md` (decisions and reasons),
   `specs/`, `tasks.md`.
-- Reference implementation: `../claude-turzx`, commit `7f807dd`. The tracking code will be an independent copy from that
-  commit, not a shared crate, and `claude-turzx` is not changed. A change in Claude Code's formats must therefore be
-  fixed in both repos.
+- Reference implementation: `../claude-turzx`, commit `7f807dd`. The tracking code comes from that commit
+  and lives in the reusable crate `claude-activity`. `claude-turzx` still has its own copy, so until it moves to the crate
+  (a separate change in its repo) a change in Claude Code's formats must be fixed in both.
 - Visual reference: [Figma](https://www.figma.com/design/Op7sQVSaK3lBS5k3XGSnqi), pages "Screens" and "Components". The
   page "Directions" holds alternatives that were not chosen.
 
@@ -18,10 +19,17 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
 - UI framework: official GPUI, `gpui` and `gpui_platform` pinned to `=0.3.0`, not a fork (chosen 2026-12-25; comparison
   and open checks in `docs/ui-framework.md`). Known risks: garbled text after sleep on NVIDIA (upstream issue #115), and
   off-screen rendering only with the `test-support` feature.
-- Cargo workspace with two crates (contents planned):
-  - `crates/core` (`claude-ultrawide-core`): tracking, limits, pricing, blink, layout, config, hooks, close. It must not
-    depend on UI or windowing crates; `scripts/check-crate-graph.sh` (a pre-commit hook) enforces it.
-  - `crates/app` (`claude-ultrawide`): binary, CLI, UI and Wayland parts.
+- Cargo workspace with three crates; `scripts/check-crate-graph.sh` (a pre-commit hook) enforces who may depend on whom,
+  and that only the app uses UI or windowing crates:
+  - `crates/activity` (`claude-activity`): tracking, limits, pricing, close; planned: blink, hooks, status line. Written to
+    be used by `claude-turzx` too: no program names, default paths or configuration (the caller passes them in), Rust
+    1.100, and module names as in `claude-turzx`, which can then re-export them.
+  - `crates/core` (`claude-ultrawide-core`): config, default paths; planned: layout.
+  - `crates/app` (`claude-ultrawide`): binary and CLI; planned: UI and Wayland parts.
+- `paths.rs` is hand-written on purpose: `directories` would add three crates for two XDG lookups and does not cover
+  `~/.claude` or `~/` in config values.
+- `Tracker` deletes `models/<session>.json` next to `limits_file` when a session ends, so `limits_file` must never point
+  at the state directory of `claude-turzx`. To compare both tools' `status --json`, copy that directory first.
 - Monitor and desktop, observed on the target PC on 2026-12-25:
   - Output `HDMI-A-1`, EDID model `WaveShare088`, native 480x1920 at 59 Hz, rotated by KWin to a logical 1920x480 at
     scale 1. No touch device was found.
@@ -30,25 +38,32 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
   - KDE Plasma / KWin 6.6.7 on Wayland offers `zwlr_layer_shell_v1` and `ext_idle_notifier_v1`. The plan is a layer-shell
     overlay surface without focus or input, not a fullscreen window (`design.md` decision 7).
 - Claude Code internals are undocumented; parse them tolerantly as `serde_json::Value` and skip what doesn't parse.
-  These facts were verified in `claude-turzx` with CLI 2.1.341, not yet re-checked here:
-  - `~/.claude/sessions/<pid>.json`: `status` is busy/idle/waiting (`waiting` = a prompt is open), and `procStart` =
-    `/proc/<pid>/stat` field 22.
+  Checked on 2026-12-25 against transcripts of CLI 2.1.355 to 2.1.358, unless noted:
+  - `~/.claude/sessions/<pid>.json`: `status` is busy/idle/waiting (`waiting` = a prompt is open; only `busy` seen
+    again since 2.1.341), and `procStart` = `/proc/<pid>/stat` field 22. `nameSource: "auto"` means `name` is a copy of
+    the AI title, `derived` a placeholder; neither is a custom name.
   - `AskUserQuestion` arrives as `PermissionRequest` + `Notification(permission_prompt)`; it counts as `waiting-input`
     with the detail "question", not as a permission prompt.
-  - Background tasks: `toolUseResult.backgroundTaskId` when started, then a user message starting with
-    `<task-notification>` (`<task-id>`, `<status>`) when done; the model resumes on its own, so the session counts as
-    working meanwhile.
+  - Background tasks: `toolUseResult.backgroundTaskId` when started; background agents: `toolUseResult.status:
+    "async_launched"` + `agentId`. When done, a text starting with `<task-notification>` (`<task-id>`, `<status>`)
+    arrives as a user message, or, if the model was working, as `type: attachment` with `attachment.type:
+    "queued_command"` and the text in `attachment.prompt` (18 of 35 tasks). The model resumes on its own, so the session
+    counts as working meanwhile. `claude-turzx` at `7f807dd` handles neither agents nor attachments.
   - Transcript `cost-state` records appear only when a session ends. Live cost has to be estimated from `message.usage`.
+    A resumed session continues after its old `cost-state`, which is then out of date; the next one usually includes it.
+  - `message.usage.speed` was always `standard` here. Fast mode costs twice as much, which the estimate ignores.
   - Streamed assistant records repeat `message.id`; deduplicate by id.
-  - Edit/Write results carry `toolUseResult.structuredPatch` (+/- lines), or `type: create` + `content`.
+  - Edit/Write results carry `toolUseResult.structuredPatch` (+/- lines), or `type: create` + `content`. The newest
+    non-empty patch seen is from 2.1.351; later transcripts contain no edits.
   - Remote Control writes `type: bridge-session` records. A non-empty `bridgeSessionId` (repeated while connected) means
-    connected; one final record with `bridgeSessionId: ""` means it was turned off. Neither the registry file nor hook
-    events carry this. Keep only the flag, never the ids.
+    connected; one final record with `bridgeSessionId: ""` means it was turned off (not seen
+    again). Neither the registry file nor hook events carry this. Keep only the flag, never the ids.
   - `type: atis-latch` records (`atis`, `sessionId`) carry a server-assigned experiment id; the latest record decides,
     and `atis: ""` means not enrolled. The meaning comes from community reverse-engineering (it can change prompt and
     flags, not the model). Keep only the flag, never the id.
   - Subagent replies live in `<session>/subagents/*.jsonl`; main-transcript records may carry `isSidechain: true`, which
-    the served-model check must skip.
+    the served-model check must skip (none seen in main transcripts since 2.1.355). The cost estimate leaves subagents
+    out; the exact cost at the end includes them.
 - Hook events (documented API) are the primary attention signal:
   - `PermissionRequest` and `Notification(permission_prompt)` → `needs-permission`
   - `Stop` and `idle_prompt` → `waiting-input`
@@ -59,8 +74,9 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
   `claude-turzx statusline --wrap 'claude-ultrawide statusline --wrap ccstatusline'`.
 - A hook run must stay under 5 ms in release builds, and now two run per event. `claude-turzx` dispatches `hook` and
   `statusline` in `main` before clap and logging; keep that path as cheap here.
-- Prices in `../claude-turzx/crates/claude-turzx/src/claude/pricing.rs` were taken from the platform.claude.com pricing
-  docs on 2026-12-10. Check them again when copying.
+- Prices in `crates/activity/src/claude/pricing.rs` were checked against the platform.claude.com pricing docs on 2026-12-25.
+  Models match by substring, so a new minor version (`opus-5-6`) silently gets the price of `opus-5` until it has its own
+  row, as happens in `claude-turzx` at `7f807dd`.
 - No Claude Code hook fires while typing in the prompt box, so "stop blinking on typing" uses OS input idle time through
   Wayland `ext-idle-notify-v1` (verified on KWin in `claude-turzx`).
 - At boot systemd can start a user service before `WAYLAND_DISPLAY` reaches the user environment. The idle backend in

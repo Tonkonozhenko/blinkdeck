@@ -23,7 +23,7 @@ Visual reference: [Figma](https://www.figma.com/design/Op7sQVSaK3lBS5k3XGSnqi), 
 - Every screen can be tested as an image without a monitor.
 
 **Non-Goals:**
-- Sharing code with `claude-turzx`, or changing it.
+- Changing `claude-turzx`; it can move to the shared crate later (decision 3).
 - macOS, X11, touch input, other monitor sizes.
 - Switching a sleeping display on (see Risks).
 
@@ -38,18 +38,25 @@ No prototype was built, so two points are checked early in their task groups: te
 #115), and off-screen rendering, which needs GPUI's `test-support` feature and a GPU or software Vulkan. If GPUI fails on
 a point that cannot be worked around, `gpui-fast` is the first alternative, then direct layer-shell with software drawing.
 
-### 2. Two crates
-- `crates/core` (`claude-ultrawide-core`): tracking, events, limits, pricing, blink decisions, layout, configuration,
-  hooks, close. No UI or windowing dependency; a check in pre-commit enforces it.
+### 2. Three crates
+- `crates/activity` (`claude-activity`): everything about Claude Code that is not specific to this program: readers,
+  events, limits, pricing, model, tracker, close; later the hook and status line recording, installing hooks, and blink
+  decisions. No configuration, default paths, program names or UI: the caller passes them in.
+- `crates/core` (`claude-ultrawide-core`): configuration, default paths, layout. No UI or windowing dependency.
 - `crates/app` (`claude-ultrawide`): the binary, CLI, UI and Wayland parts.
 
-A single crate was considered; it would let framework types leak into the logic.
+A check in pre-commit enforces the dependency directions. A single crate was considered; it would let framework types
+leak into the logic.
 
-### 3. Tracking is copied, not shared
-The user chose an independent copy over a shared crate. Copy these modules with their tests from `claude-turzx` commit
-`7f807dd`: `claude/*`, `tracker`, `model`, `blink`, `input/*`, `power/*`, `hook`, `statusline`, `hooks_install`, `close`,
-`config`, `paths`, `render/format`. Leave out the macOS backend, serial code and renderer. Record the commit in `NOTICE`,
-so later fixes can be compared. Cost: format changes in Claude Code must be fixed twice.
+### 3. Tracking is a reusable crate
+On 2026-12-25 the user replaced the earlier decision (an independent copy) by a crate that `claude-turzx` can use later, so
+that format changes in Claude Code are fixed once. The code comes from `claude-turzx` commit `7f807dd`, with its tests:
+`claude/*`, `tracker`, `model`, `close`, `blink`, `hook`, `statusline` and `hooks_install` go to `crates/activity`;
+`config`, `paths` and `render/format` to `crates/core`; `input/*` and `power/*` to `crates/app`. Leave out the macOS
+backend, serial code and renderer. The commit is recorded in `NOTICE`.
+
+For `claude-turzx` the crate keeps its module and type names, supports Rust 1.100, and sends its messages to the `log`
+crate when there is no `tracing` subscriber. Moving `claude-turzx` over is a separate change in that repository.
 
 Changes to the copied code:
 - model mismatch carries the selected model as well as the served one

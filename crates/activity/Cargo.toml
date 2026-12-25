@@ -1,0 +1,23 @@
+[package]
+name = "claude-activity"
+description = "Reads Claude Code's local files into a live picture of its sessions"
+version.workspace = true
+edition.workspace = true
+# lower than the workspace: claude-turzx, a planned user, builds with 1.100
+rust-version = "1.100"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chrono.workspace = true
+libc.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# `log`: messages also reach programs that use the `log` crate and no tracing subscriber
+tracing = { workspace = true, features = ["log"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -10,8 +10,10 @@ use crate::claude::limits::LimitsReader;
 use crate::claude::project_name;
 use crate::claude::registry::RegistryEntry;
 use crate::claude::selected::{SelectedModels, mismatch};
-use crate::claude::transcript::{TranscriptIndex, TranscriptInfo};
-use crate::model::{ActivitySnapshot, DailyTotals, RecentSession, Session, SessionState, Usage};
+use crate::claude::transcript::{TranscriptIndex, TranscriptInfo, mtime};
+use crate::model::{
+    ActivitySnapshot, DailyTotals, DaySession, RecentSession, Session, SessionState, Usage,
+};
 
 const PERMISSION_NOTIFICATIONS: &[&str] = &["permission_prompt"];
 const INPUT_NOTIFICATIONS: &[&str] = &[
@@ -447,6 +449,64 @@ impl Tracker {
         }
     }
 
+    /// The sessions of `day`, latest activity first. For the day of `snap` they are the ones counted
+    /// in its totals; an earlier day leaves out sessions that were active on that day as well.
+    pub fn sessions_of(&mut self, day: NaiveDate, snap: &ActivitySnapshot) -> Vec<DaySession> {
+        let start = |day: Option<NaiveDate>| day_start(day.expect("date in range"));
+        let (from, to) = (start(Some(day)), start(day.succ_opt()));
+        let today = local_date(snap.now);
+        let (midnight, tomorrow) = (start(Some(today)), start(today.succ_opt()));
+        let dormant = snap.dormant.iter().map(|s| (s, true));
+        let live: HashMap<&str, (&Session, bool)> = snap
+            .live
+            .iter()
+            .map(|s| (s, false))
+            .chain(dormant)
+            .map(|(s, dormant)| (s.session_id.as_str(), (s, dormant)))
+            .collect();
+        let mut sessions = Vec::new();
+        for (sid, t) in self.index.all_since(from) {
+            let live = live.get(sid.as_str());
+            // like the totals, which count a live session if its transcript was written today
+            let counted_today = || {
+                let written = live.is_some() && mtime(&t.path).is_some_and(|m| m >= midnight);
+                written || active(t, midnight, tomorrow)
+            };
+            let listed = if day == today {
+                counted_today()
+            } else {
+                active(t, from, to) && !counted_today()
+            };
+            if !listed {
+                continue;
+            }
+            let project = match (live, &t.cwd) {
+                (Some((s, _)), _) => s.project.clone(),
+                (None, Some(cwd)) => project_name(cwd),
+                (None, None) => "?".into(),
+            };
+            let title = match live {
+                Some((s, _)) => s.title.clone(),
+                None => t.title().unwrap_or(&project).to_string(),
+            };
+            sessions.push(DaySession {
+                title,
+                project,
+                resume_dir: t.resume_dir.clone(),
+                state: live.map(|(s, _)| s.state),
+                dormant: live.is_some_and(|(_, dormant)| *dormant),
+                last_activity: t
+                    .last_ts
+                    .or(live.map(|(s, _)| s.started_at))
+                    .unwrap_or(from),
+                cost_usd: t.cost(),
+                session_id: sid,
+            });
+        }
+        sessions.sort_by(|a, b| b.last_activity.total_cmp(&a.last_activity));
+        sessions
+    }
+
     fn daily_totals(&mut self, now: f64, live: &HashSet<String>) -> DailyTotals {
         let today = local_date(now);
         if let Some((t, at)) = &self.totals
@@ -459,14 +519,13 @@ impl Tracker {
         let tomorrow = day_start(today.succ_opt().expect("date in range"));
         let mut totals = DailyTotals::new(today);
         for (sid, t) in self.index.all_since(midnight) {
-            let mut counted = live.contains(&sid);
+            totals.sessions += u64::from(live.contains(&sid) || active(t, midnight, tomorrow));
             let scale = t.cost_scale();
             for m in t
                 .messages
                 .values()
                 .filter(|m| midnight <= m.ts && m.ts < tomorrow)
             {
-                counted = true;
                 totals.input_tokens += m.input_tokens;
                 totals.output_tokens += m.output_tokens;
                 totals.cost_usd += m.cost_usd * scale;
@@ -476,15 +535,20 @@ impl Tracker {
                 .iter()
                 .filter(|c| midnight <= c.ts && c.ts < tomorrow)
             {
-                counted = true;
                 totals.lines_added += c.added;
                 totals.lines_removed += c.removed;
             }
-            totals.sessions += u64::from(counted);
         }
         self.totals = Some((totals.clone(), now));
         totals
     }
+}
+
+/// The session got a reply or changed lines from `from` on and before `to`.
+fn active(t: &TranscriptInfo, from: f64, to: f64) -> bool {
+    let replies = t.messages.values().map(|m| m.ts);
+    let mut times = replies.chain(t.line_changes.iter().map(|c| c.ts));
+    times.any(|ts| from <= ts && ts < to)
 }
 
 fn title(e: &RegistryEntry, t: Option<&TranscriptInfo>, project: &str) -> String {
@@ -1125,6 +1189,70 @@ mod tests {
                 t.lines_added
             ),
             ("2026-12-11", 1, 10, 0)
+        );
+    }
+
+    #[test]
+    fn sessions_of_a_day_match_the_totals() {
+        let mut s = setup();
+        let write = |sid: &str, times: &[(u32, u32, u32)]| {
+            let mut last = 0.0;
+            let lines = times.iter().map(|(d, h, mi)| {
+                let (iso, ts) = local_iso(2026, 12, *d, *h, *mi);
+                last = ts;
+                assistant(&iso, &iso, 1, "/home/u/projects/turzx")
+            });
+            let lines: String = lines.collect();
+            let p = s
+                .projects
+                .join(format!("-home-u-projects-turzx/{sid}.jsonl"));
+            fs::write(&p, lines).unwrap();
+            let modified = std::time::UNIX_EPOCH + std::time::Duration::from_secs_f64(last);
+            let f = fs::File::options().write(true).open(&p).unwrap();
+            f.set_modified(modified).unwrap();
+        };
+        write("done", &[(11, 9, 0)]);
+        write("late", &[(10, 23, 50), (11, 0, 10)]);
+        write("busy", &[(11, 11, 0)]);
+        write("sleepy", &[(11, 8, 0)]);
+        write("before", &[(10, 15, 0)]);
+        write("asleep-since-before", &[(10, 14, 0)]);
+        write("long-ago", &[(9, 12, 0)]);
+        let (_, now) = local_iso(2026, 12, 11, 12, 0);
+        s.registry.borrow_mut().extend([
+            entry("busy", "busy", now - 60.0),
+            entry("sleepy", "idle", now - 4.0 * 3600.0),
+            entry("asleep-since-before", "idle", now - 22.0 * 3600.0),
+        ]);
+        let snap = s.tracker.snapshot(now);
+        let today = local_date(now);
+        let list = s.tracker.sessions_of(today, &snap);
+        let rows: Vec<_> = list
+            .iter()
+            .map(|r| (r.session_id.as_str(), r.state, r.dormant))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("busy", Some(S::Working), false),
+                ("done", None, false),
+                ("sleepy", Some(S::Idle), true),
+                ("late", None, false),
+            ]
+        );
+        assert_eq!(snap.totals.sessions, 4);
+        assert_eq!(list[1].project, "turzx");
+        let dir = list[1].resume_dir.as_deref();
+        assert_eq!(dir, Some("/home/u/projects/turzx"));
+
+        let yesterday = s.tracker.sessions_of(today.pred_opt().unwrap(), &snap);
+        let rows: Vec<_> = yesterday
+            .iter()
+            .map(|r| (r.session_id.as_str(), r.state))
+            .collect();
+        assert_eq!(
+            rows,
+            [("before", None), ("asleep-since-before", Some(S::Idle))]
         );
     }
 

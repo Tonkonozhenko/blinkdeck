@@ -72,6 +72,10 @@ pub struct TranscriptInfo {
     pub ai_title: Option<String>,
     pub custom_title: Option<String>,
     pub cwd: Option<String>,
+    /// Where `claude --resume` finds the session: the first recorded directory after which Claude
+    /// Code named the transcript's folder, or else the first one recorded.
+    pub resume_dir: Option<String>,
+    resume_dir_found: bool,
     pub first_ts: Option<f64>,
     pub last_ts: Option<f64>,
     pub last_assistant_ts: Option<f64>,
@@ -200,10 +204,8 @@ impl TranscriptInfo {
             self.first_ts = Some(self.first_ts.map_or(t, |f| f.min(t)));
             self.last_ts = Some(self.last_ts.map_or(t, |l| l.max(t)));
         }
-        if self.cwd.is_none()
-            && let Some(cwd) = s(&rec, "cwd")
-        {
-            self.cwd = Some(cwd.to_string());
+        if let Some(cwd) = s(&rec, "cwd") {
+            self.directory(cwd);
         }
         match s(&rec, "type") {
             Some("assistant") => self.assistant(&rec, ts),
@@ -249,6 +251,20 @@ impl TranscriptInfo {
                 self.task_done(queued.and_then(|a| s(a, "prompt")));
             }
             _ => {}
+        }
+    }
+
+    fn directory(&mut self, cwd: &str) {
+        if self.cwd.is_none() {
+            self.cwd = Some(cwd.to_string());
+            self.resume_dir = Some(cwd.to_string());
+        }
+        if !self.resume_dir_found {
+            let folder = self.path.parent().and_then(Path::file_name);
+            if folder.is_some_and(|f| f == folder_name(cwd).as_str()) {
+                self.resume_dir = Some(cwd.to_string());
+                self.resume_dir_found = true;
+            }
         }
     }
 
@@ -309,37 +325,45 @@ impl TranscriptInfo {
 
     fn tool_result(&mut self, res: &Value, ts: f64) {
         let (mut added, mut removed) = (0u64, 0u64);
-        match res
-            .get("structuredPatch")
-            .and_then(Value::as_array)
-            .filter(|p| !p.is_empty())
+        let array = |v: &Value, key: &str| v.get(key).and_then(Value::as_array).cloned();
+        let mut hunks = array(res, "structuredPatch").unwrap_or_default();
+        // files changed by a Bash command
+        let files = res.get("bashEditDiff").and_then(|d| array(d, "files"));
+        for file in files.iter().flatten() {
+            hunks.extend(array(file, "hunks").unwrap_or_default());
+        }
+        for line in hunks
+            .iter()
+            .filter_map(|h| h.get("lines")?.as_array())
+            .flatten()
         {
-            Some(patch) => {
-                for line in patch
-                    .iter()
-                    .filter_map(|h| h.get("lines")?.as_array())
-                    .flatten()
-                {
-                    match line.as_str() {
-                        Some(l) if l.starts_with('+') => added += 1,
-                        Some(l) if l.starts_with('-') => removed += 1,
-                        _ => {}
-                    }
-                }
+            match line.as_str() {
+                Some(l) if l.starts_with('+') => added += 1,
+                Some(l) if l.starts_with('-') => removed += 1,
+                _ => {}
             }
-            None => {
-                if s(res, "type") == Some("create")
-                    && let Some(content) = s(res, "content")
-                {
-                    let newlines = content.matches('\n').count() as u64;
-                    added = newlines + u64::from(!content.is_empty() && !content.ends_with('\n'));
-                }
-            }
+        }
+        if hunks.is_empty()
+            && s(res, "type") == Some("create")
+            && let Some(content) = s(res, "content")
+        {
+            let newlines = content.matches('\n').count() as u64;
+            added = newlines + u64::from(!content.is_empty() && !content.ends_with('\n'));
         }
         if added > 0 || removed > 0 {
             self.line_changes.push(LineChange { ts, added, removed });
         }
     }
+}
+
+/// The folder in `~/.claude/projects` for sessions started in `dir`: everything except ASCII letters
+/// and digits becomes a dash, one per UTF-16 unit.
+fn folder_name(dir: &str) -> String {
+    let dash = |unit: u16| {
+        let c = u8::try_from(unit).ok().map(char::from);
+        c.filter(char::is_ascii_alphanumeric).unwrap_or('-')
+    };
+    dir.encode_utf16().map(dash).collect()
 }
 
 /// ISO-8601 timestamp (`Z`, offset, or naive local) to epoch seconds.
@@ -492,6 +516,50 @@ mod tests {
         assert_eq!(t.lines(), (2 + 3, 1));
         // opus 5.5: 10*4 + 100*5 + 1000*0.2 + 80*20 per MTok
         assert!((t.cost() - (40.0 + 500.0 + 200.0 + 1600.0) / 1e6).abs() < 1e-12);
+    }
+
+    #[test]
+    fn resume_directory_is_the_one_the_folder_is_named_after() {
+        let resume_dir = |folder: &str, dirs: &[&str]| {
+            let d = tempfile::tempdir().unwrap();
+            let p = d.path().join(folder).join("s.jsonl");
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            let line = |cwd: &&str| rec(json!({"type": "assistant", "cwd": cwd}));
+            fs::write(&p, dirs.iter().map(line).collect::<String>()).unwrap();
+            let mut t = TranscriptInfo::new(p);
+            t.update();
+            assert_eq!(t.cwd.as_deref(), dirs.first().copied());
+            t.resume_dir
+        };
+        let shop = ["/home/u/shop/api", "/home/u/shop", "/home/u-shop"];
+        assert_eq!(resume_dir("-home-u-shop", &shop).unwrap(), "/home/u/shop");
+        let special = ["/home/u", "/home/u/my shop.v2 é"];
+        let found = resume_dir("-home-u-my-shop-v2--", &special);
+        assert_eq!(found.unwrap(), special[1]);
+        assert_eq!(resume_dir("-elsewhere", &shop).unwrap(), shop[0]);
+        assert_eq!(resume_dir("-home-u-shop", &[]), None);
+    }
+
+    #[test]
+    fn counts_lines_changed_by_bash_commands() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("s.jsonl");
+        let hunk = |lines: &[&str]| json!({"oldStart": 1, "lines": lines});
+        let diff = json!({"moreFiles": 0, "files": [
+            {"filePath": "/a", "hunks": [hunk(&[" x", "-b", "+c", "+d"]), hunk(&["+e"])]},
+            {"filePath": "/b", "deleted": true, "hunks": [hunk(&["-f", "\\ No newline"])]},
+            {"filePath": "/c"},
+        ]});
+        let result = |diff: Value| {
+            rec(json!({"type": "user", "timestamp": "2026-12-10T10:00:07Z",
+                       "toolUseResult": {"stdout": "", "bashEditDiff": diff}}))
+        };
+        let unavailable = result(json!({"moreFiles": 0, "unavailable": true}));
+        fs::write(&p, result(diff) + &unavailable).unwrap();
+        let mut t = TranscriptInfo::new(p);
+        t.update();
+        assert_eq!(t.lines(), (3, 2));
+        assert_eq!(t.line_changes.len(), 1);
     }
 
     #[test]

@@ -112,6 +112,22 @@ impl RecentSession {
     }
 }
 
+/// A session that was active on a certain day, live or finished.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DaySession {
+    pub session_id: String,
+    pub title: String,
+    pub project: String,
+    /// The directory in which the session can be resumed.
+    pub resume_dir: Option<String>,
+    /// `None` if it has finished.
+    pub state: Option<SessionState>,
+    pub dormant: bool,
+    /// Epoch seconds.
+    pub last_activity: f64,
+    pub cost_usd: f64,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DailyTotals {
     pub day: NaiveDate,

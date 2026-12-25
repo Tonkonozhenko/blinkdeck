@@ -1,6 +1,6 @@
 //! End a live session by sending SIGTERM to its registered process.
 //!
-//! Meant for commands the user runs; a display must never call [`terminate`].
+//! Only for what the user asks for, by a command or a click; never call [`terminate`] by itself.
 
 use std::time::{Duration, Instant};
 
@@ -67,6 +67,12 @@ pub fn refusal(s: &Session, force: bool) -> Option<String> {
     })
 }
 
+/// Whether to ask before a click closes `s`: it is at work or waits for an answer, or a conversation
+/// has begun.
+pub fn needs_confirmation(s: &Session) -> bool {
+    s.state != SessionState::Idle || s.last_activity.is_some()
+}
+
 #[derive(Debug)]
 pub enum Outcome {
     /// SIGTERM sent and the process exited.
@@ -125,6 +131,24 @@ mod tests {
         s.pid = pid;
         s.project = project.into();
         s
+    }
+
+    #[test]
+    fn only_an_idle_session_without_a_reply_closes_unasked() {
+        let mut s = sess("a", 1, "p", SessionState::Idle);
+        s.last_activity = None;
+        assert!(!needs_confirmation(&s));
+        s.last_activity = Some(1.0);
+        assert!(needs_confirmation(&s));
+        for state in [
+            SessionState::Working,
+            SessionState::NeedsPermission,
+            SessionState::WaitingInput,
+        ] {
+            let mut s = sess("a", 1, "p", state);
+            s.last_activity = None;
+            assert!(needs_confirmation(&s), "{state:?}");
+        }
     }
 
     #[test]

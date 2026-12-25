@@ -1,15 +1,23 @@
 //! Draws a [`View`] with GPUI. All rules about what is shown where are in the core crate.
 
 mod assets;
+mod list;
 mod status;
 mod theme;
 mod tiles;
 
-use claude_ultrawide_core::view::{GAP, HEIGHT, PADDING, RAIL_WIDTH, Screen, View, WIDTH};
+use std::rc::Rc;
+use std::sync::mpsc::Sender;
+use std::time::{Duration, Instant};
+
+use claude_ultrawide_core::view::{Area, GAP, HEIGHT, PADDING, RAIL_WIDTH, Screen, View, WIDTH};
 use gpui::{
-    App, Context, Div, FontWeight, IntoElement, ParentElement, Render, SharedString, Styled, Svg,
-    TextRenderingMode, Window, div, px, svg,
+    App, ClipboardItem, Context, Div, FontWeight, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Render, ScrollHandle, SharedString, Styled, Svg, TextRenderingMode, Window, div,
+    point, px, svg,
 };
+
+use crate::engine::Action;
 
 use assets::Icon;
 use theme::{Color, Picture};
@@ -23,13 +31,113 @@ pub fn init(cx: &mut App) {
     cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
 }
 
+/// How long a clicked session says "Copied".
+const COPIED_FOR: Duration = Duration::from_secs(2);
+/// The engine hears about the pointer at most this often.
+const TOUCHED_EVERY: Duration = Duration::from_secs(1);
+
+/// What can be clicked.
+#[derive(Debug, Clone)]
+enum Click {
+    ToggleList,
+    Close,
+    ShowYesterday,
+    Copy { session_id: String, command: String },
+    Stop(String),
+    ConfirmStop(String),
+    KeepSession,
+}
+
+type OnClick = Rc<dyn Fn(Click, &mut Window, &mut App)>;
+
 /// The root element of the dashboard window.
 pub struct DashboardUi {
-    pub view: View,
+    view: View,
+    /// To the engine, which decides what is shown.
+    actions: Sender<Action>,
+    scroll: ScrollHandle,
+    /// Id of the session whose command was copied last, and when.
+    copied: Option<(String, Instant)>,
+    touched: Option<Instant>,
+}
+
+impl DashboardUi {
+    pub fn new(view: View, actions: Sender<Action>) -> DashboardUi {
+        DashboardUi {
+            view,
+            actions,
+            scroll: ScrollHandle::new(),
+            copied: None,
+            touched: None,
+        }
+    }
+
+    pub fn show(&mut self, view: View, cx: &mut Context<Self>) {
+        if !self.list_open() {
+            // the next list starts at the top
+            self.scroll.set_offset(point(px(0.0), px(0.0)));
+            self.copied = None;
+        }
+        self.view = view;
+        cx.notify();
+    }
+
+    fn list_open(&self) -> bool {
+        matches!(&self.view.screen, Screen::Dashboard(d) if matches!(d.area, Area::List(_)))
+    }
+
+    fn send(&self, action: Action) {
+        // fails only while the program ends
+        let _ = self.actions.send(action);
+    }
+
+    /// The pointer is in use, which keeps the list open.
+    fn touch(&mut self) {
+        let recent = |at: Instant| at.elapsed() < TOUCHED_EVERY;
+        if self.list_open() && !self.touched.is_some_and(recent) {
+            self.touched = Some(Instant::now());
+            self.send(Action::Touched);
+        }
+    }
+
+    fn click(&mut self, click: Click, cx: &mut Context<Self>) {
+        match click {
+            Click::ToggleList => self.send(Action::ToggleList),
+            Click::Close => self.send(Action::CloseList),
+            Click::ShowYesterday => self.send(Action::ShowYesterday),
+            Click::Stop(id) => self.send(Action::Stop(id)),
+            Click::ConfirmStop(id) => self.send(Action::ConfirmStop(id)),
+            Click::KeepSession => self.send(Action::KeepSession),
+            Click::Copy {
+                session_id,
+                command,
+            } => {
+                cx.write_to_clipboard(ClipboardItem::new_string(command));
+                let copied = Some((session_id, Instant::now()));
+                self.copied = copied.clone();
+                cx.notify();
+                cx.spawn(async move |ui, cx| {
+                    cx.background_executor().timer(COPIED_FOR).await;
+                    let _ = ui.update(cx, |ui, cx| {
+                        // not if another click followed
+                        if ui.copied == copied {
+                            ui.copied = None;
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+            }
+        }
+    }
 }
 
 impl Render for DashboardUi {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ui = cx.entity().downgrade();
+        let on_click: OnClick = Rc::new(move |click, _, cx| {
+            let _ = ui.update(cx, |ui, cx| ui.click(click, cx));
+        });
         let view = &self.view;
         let paint = Paint(Picture {
             brightness: view.brightness,
@@ -46,22 +154,38 @@ impl Render for DashboardUi {
             .font_weight(theme::MEDIUM);
         let root = match &view.screen {
             Screen::Dashboard(d) => {
-                let (w, h) = d.grid.tile_size();
-                let tiles = d.tiles.iter().enumerate().map(|(i, tile)| {
-                    let (x, y) = d.grid.position(i);
-                    let tile = paint.tile(tile, d.grid).w(px(w)).h(px(h));
-                    tile.absolute().left(px(x)).top(px(y))
-                });
-                let rail = paint.rail(&d.status).absolute();
-                root.children(tiles).child(
-                    rail.top(px(PADDING))
+                let root = match &d.area {
+                    Area::Tiles(grid, tiles) => {
+                        let (w, h) = grid.tile_size();
+                        root.children(tiles.iter().enumerate().map(|(i, tile)| {
+                            let (x, y) = grid.position(i);
+                            let tile = paint.tile(tile, *grid, &on_click).w(px(w)).h(px(h));
+                            tile.absolute().left(px(x)).top(px(y))
+                        }))
+                    }
+                    Area::List(list) => {
+                        let copied = self.copied.as_ref().map(|(id, _)| id.as_str());
+                        let list = paint.list(list, &self.scroll, copied, &on_click);
+                        root.child(
+                            list.absolute()
+                                .left(px(PADDING))
+                                .top(px(PADDING))
+                                .w(px(WIDTH - 2.0 * PADDING - GAP - RAIL_WIDTH))
+                                .h(px(HEIGHT - 2.0 * PADDING)),
+                        )
+                    }
+                };
+                let rail = paint.rail(&d.status, self.list_open(), &on_click);
+                root.child(
+                    rail.absolute()
+                        .top(px(PADDING))
                         .right(px(PADDING))
                         .w(px(RAIL_WIDTH))
                         .h(px(HEIGHT - 2.0 * PADDING))
                         .gap(px(GAP)),
                 )
             }
-            Screen::Idle(idle) => root.child(paint.idle(idle)),
+            Screen::Idle(idle) => root.child(paint.idle(idle, &on_click)),
         };
         let frame = view.frame.map(|state| {
             div()
@@ -72,6 +196,9 @@ impl Render for DashboardUi {
         });
         // a configured output can have another size
         div()
+            .on_mouse_move(cx.listener(|ui, _, _, _| ui.touch()))
+            .on_scroll(cx.listener(|ui, _, _, _| ui.touch()))
+            .on_mouse_down(MouseButton::Left, cx.listener(|ui, _, _, _| ui.touch()))
             .size_full()
             .flex()
             .items_center()

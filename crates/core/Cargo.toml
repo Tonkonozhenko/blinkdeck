@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 chrono.workspace = true
 claude-activity.workspace = true
+shlex.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true

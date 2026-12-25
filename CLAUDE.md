@@ -8,7 +8,9 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
   Remote Control; text sizes, brightness and colours seen from across the room (change the defaults if needed).
 - Current behaviour is specified in `openspec/specs/`. The finished plan is in
   `openspec/changes/archive/2026-12-25-claude-ultrawide-dashboard/`; "`design.md`" below means the one there (decisions
-  and reasons).
+  and reasons). Mouse, session list, stop button and the current colours are in
+  `openspec/changes/archive/2026-12-25-interactive-sessions/`, whose `design.md` replaces decision 6 on colours and the
+  finished and dormant tiles of decision 5. Its CPU measurement (task 7.2) was skipped at the user's wish.
 - Reference implementation: `../claude-turzx`, commit `7f807dd`. The tracking code comes from that commit
   and lives in the reusable crate `claude-activity`. `claude-turzx` still has its own copy, so until it moves to the crate
   (a separate change in its repo) a change in Claude Code's formats must be fixed in both.
@@ -52,12 +54,18 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
   - KWin reports no DDC/CI (`detectedDdcCi: false`), so the PC cannot control the backlight. Brightness is to be a
     factor on the drawn picture. Don't use KWin's per-output brightness: it changes the user's saved display settings.
   - KDE Plasma / KWin 6.6.7 on Wayland offers `zwlr_layer_shell_v1` and `ext_idle_notifier_v1`. The window is a
-    layer-shell overlay surface without focus or input, not a fullscreen window (`design.md` decision 7).
+    layer-shell overlay surface that takes the pointer but never the keyboard focus, not a fullscreen window.
+  - GPUI's `write_to_clipboard` works from this surface: KWin 6.6.7 accepts the serial of the mouse press although the
+    surface has no keyboard focus (tested on 2026-12-25 in a nested KWin by pasting into Konsole). It does nothing outside
+    of a click.
 - Claude Code internals are undocumented; parse them tolerantly as `serde_json::Value` and skip what doesn't parse.
   Checked on 2026-12-25 against transcripts of CLI 2.1.355 to 2.1.358, unless noted:
   - `~/.claude/sessions/<pid>.json`: `status` is busy/idle/waiting (`waiting` = a prompt is open; only `busy` seen
     again since 2.1.341), and `procStart` = `/proc/<pid>/stat` field 22. `nameSource: "auto"` means `name` is a copy of
     the AI title, `derived` a placeholder; neither is a custom name.
+  - `claude --resume <id>` finds a session only from the directory it was started in. The transcript's folder is named after
+    it, with every character except ASCII letters and digits as `-`; the `cwd` in the records changes during a session.
+    `TranscriptInfo::resume_dir` matches the two.
   - `AskUserQuestion` arrives as `PermissionRequest` + `Notification(permission_prompt)`; it counts as `waiting-input`
     with the detail "question", not as a permission prompt.
   - Background tasks: `toolUseResult.backgroundTaskId` when started; background agents: `toolUseResult.status:
@@ -69,8 +77,10 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
     A resumed session continues after its old `cost-state`, which is then out of date; the next one usually includes it.
   - `message.usage.speed` was always `standard` here. Fast mode costs twice as much, which the estimate ignores.
   - Streamed assistant records repeat `message.id`; deduplicate by id.
-  - Edit/Write results carry `toolUseResult.structuredPatch` (+/- lines), or `type: create` + `content`. The newest
-    non-empty patch seen is from 2.1.351; later transcripts contain no edits.
+  - Edit/Write results carry `toolUseResult.structuredPatch` (+/- lines), or `type: create` + `content`. Files
+    changed by a Bash command (now the usual way) are in `toolUseResult.bashEditDiff.files[].hunks`, in the same form;
+    `moreFiles` counts files left out. The totals in `cost-state` do not include them. `claude-turzx` at `7f807dd` does not
+    read `bashEditDiff`, so it shows too few lines.
   - Remote Control writes `type: bridge-session` records. A non-empty `bridgeSessionId` (repeated while connected) means
     connected; one final record with `bridgeSessionId: ""` means it was turned off (not seen
     again). Neither the registry file nor hook events carry this. Keep only the flag, never the ids.
@@ -126,7 +136,9 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
   - It reports waking from sleep through logind (`on_system_wake`), so no resume watcher was copied from `claude-turzx`.
 - To test the window without touching the real desktop, run `kwin_wayland --virtual --width 1920 --height 480` in
   `dbus-run-session` with its own `XDG_RUNTIME_DIR` and `XDG_CONFIG_HOME`. Without the latter it may change the saved
-  display settings. `kscreen-doctor output.Virtual-1.disable` in there acts like unplugging.
+  display settings. `kscreen-doctor output.Virtual-1.disable` in there acts like unplugging. With
+  `KWIN_WAYLAND_NO_PERMISSION_CHECKS=1` a client can click and type through `org_kde_kwin_fake_input`
+  (crate `wayland-protocols-plasma`).
 - IDE hosts leave `claude` running after the user is done with it, so the registry shows it as live and idle. That is why
   dormant sessions and the `close` command are part of the plan. Seen in `claude-turzx` on 2026-12-15:
   - PyCharm/GoLand Air runs the agent under `air-session host --keep-awake`, a child of `systemd --user` and not of the
@@ -152,6 +164,6 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
   icons are in `NOTICE`; pre-commit skips `crates/app/assets/`.
 - `crates/app/tests/render.rs` compares all screens with `tests/golden/*.png` on software Vulkan (lavapipe, package
   `mesa-vulkan-drivers`). After an intended change run it with `UPDATE_GOLDEN=1` and look at the images; `README.md`
-  shows four of them.
+  shows some of them. `Offscreen` can also click, scroll and read the clipboard.
 - Don't copy the pixel mascot from `claude-turzx`: it is Anthropic artwork.
 - Never put prompt or response text into state, logs or the screen. Only titles, names and numbers.

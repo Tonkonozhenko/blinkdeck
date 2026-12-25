@@ -1,23 +1,27 @@
-//! Clock, plan usage and today's totals: the rail on the right, and the idle screen.
+//! Clock, plan usage and today's totals: the rail on the right, and the idle screen. The number of
+//! sessions opens and closes the list.
 
 use claude_ultrawide_core::view::{HEIGHT, Idle, Limit, PADDING, Status, Totals, WIDTH};
-use gpui::{Div, ParentElement, SharedString, Styled, div, px, relative};
+use gpui::{AnyElement, Div, IntoElement, ParentElement, SharedString, Styled, div, px, relative};
 
 use super::assets::{self, Icon};
 use super::theme::{self, Color};
-use super::{Paint, row};
+use super::{Click, OnClick, Paint, row};
 
 const TOTALS_GAP: f32 = 8.0;
 
 impl Paint {
     /// The caller sets position, size and gap.
-    pub fn rail(self, status: &Status) -> Div {
+    pub fn rail(self, status: &Status, list_open: bool, on_click: &OnClick) -> Div {
         let rail = div().flex().flex_col().child(self.clock(status));
         if status.session_limit.is_none() && status.week_limit.is_none() {
-            return rail.child(self.large_totals(&status.totals).flex_1());
+            return rail.child(
+                self.large_totals(&status.totals, list_open, on_click)
+                    .flex_1(),
+            );
         }
         rail.child(self.limits(status).flex_1())
-            .child(self.small_totals(&status.totals))
+            .child(self.small_totals(&status.totals, list_open, on_click))
     }
 
     fn card(self, color: Color) -> Div {
@@ -41,7 +45,7 @@ impl Paint {
             .child(day)
             .child(self.text(status.date.clone(), theme::TEXT));
         let time = self.number(status.clock.clone(), theme::TEXT, 100.0, 0.9, theme::BOLD);
-        self.card(theme::CLOCK_CARD)
+        self.card(theme::CARD)
             .flex_none()
             .h(px(104.0))
             .px(px(20.0))
@@ -113,22 +117,52 @@ impl Paint {
             .child(filled)
     }
 
-    fn total(self, (icon, color, text): Total, icon_size: f32, text_size: f32) -> Div {
+    fn total(self, total: &Total, icon_size: f32, text_size: f32, list_open: bool) -> Div {
+        let background = if total.opens_list && list_open {
+            theme::ACTIVE
+        } else {
+            theme::CARD
+        };
+        let text = self
+            .total_text(total, theme::TEXT)
+            .font_family(theme::NUMBER_FAMILY)
+            .font_weight(theme::BOLD)
+            .text_size(px(text_size))
+            .line_height(px(text_size));
         row(8.0)
             .flex_1()
             .min_w_0()
             .px(px(10.0))
             .rounded(px(12.0))
-            .bg(self.color(theme::CARD))
-            .child(self.icon(icon, icon_size, color))
-            .child(self.number(text, theme::TEXT, text_size, 1.0, theme::BOLD))
+            .bg(self.color(background))
+            .child(self.icon(total.icon, icon_size, total.color))
+            .child(text)
+    }
+
+    fn total_text(self, total: &Total, color: Color) -> Div {
+        let parts = total.parts.iter().map(|(text, own)| {
+            let color = own.unwrap_or(color);
+            self.text(text.clone(), color)
+        });
+        div().flex().flex_none().gap(px(8.0)).children(parts)
+    }
+
+    fn maybe_clickable(self, total: &Total, element: Div, on_click: &OnClick) -> AnyElement {
+        if total.opens_list {
+            self.clickable("sessions-total", element, Click::ToggleList, on_click)
+        } else {
+            element.into_any_element()
+        }
     }
 
     /// Two rows below the plan usage.
-    fn small_totals(self, totals: &Totals) -> Div {
+    fn small_totals(self, totals: &Totals, list_open: bool, on_click: &OnClick) -> Div {
         let totals = totals_of(totals);
         let rows = totals.chunks(2).map(|pair| {
-            let pair = pair.iter().map(|t| self.total(t.clone(), 30.0, 34.0));
+            let pair = pair.iter().map(|t| {
+                let total = self.total(t, 30.0, 34.0, list_open);
+                self.maybe_clickable(t, total, on_click)
+            });
             div().flex().flex_1().gap(px(TOTALS_GAP)).children(pair)
         });
         div()
@@ -141,16 +175,15 @@ impl Paint {
     }
 
     /// One below the other, in place of the plan usage.
-    fn large_totals(self, totals: &Totals) -> Div {
-        let totals = totals_of(totals).into_iter();
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(TOTALS_GAP))
-            .children(totals.map(|t| self.total(t, 44.0, 52.0).gap(px(16.0)).px(px(20.0))))
+    fn large_totals(self, totals: &Totals, list_open: bool, on_click: &OnClick) -> Div {
+        let totals = totals_of(totals).into_iter().map(|t| {
+            let total = self.total(&t, 44.0, 52.0, list_open);
+            self.maybe_clickable(&t, total.gap(px(16.0)).px(px(20.0)), on_click)
+        });
+        div().flex().flex_col().gap(px(TOTALS_GAP)).children(totals)
     }
 
-    pub fn idle(self, idle: &Idle) -> Div {
+    pub fn idle(self, idle: &Idle, on_click: &OnClick) -> Div {
         let status = &idle.status;
         let line = |icon: Icon, color: Color, text: String| {
             row(14.0)
@@ -184,14 +217,20 @@ impl Paint {
             session.map(|l| line(assets::GAUGE, theme::TEAL, limit("5 hours", l))),
             week.map(|l| line(assets::WEEK, theme::PINK, limit("Week", l))),
         ];
-        let totals = totals_of(&status.totals).into_iter();
+        let totals = totals_of(&status.totals).into_iter().map(|t| {
+            let total = row(14.0)
+                .rounded(px(12.0))
+                .child(self.icon(t.icon, 38.0, t.color))
+                .child(self.total_text(&t, theme::WHITE));
+            self.maybe_clickable(&t, total, on_click)
+        });
         let numbers = div()
             .grid()
             .grid_cols_max_content(2)
             .gap_x(px(56.0))
             .gap_y(px(22.0))
             .children(limits.into_iter().flatten())
-            .children(totals.map(|(icon, color, text)| line(icon, color, text.to_string())));
+            .children(totals);
 
         let time = self.number(status.clock.clone(), theme::WHITE, 340.0, 0.8, theme::BOLD);
         let (dx, dy) = idle.shift;
@@ -213,18 +252,41 @@ impl Paint {
     }
 }
 
-type Total = (Icon, Color, SharedString);
+struct Total {
+    icon: Icon,
+    color: Color,
+    /// Texts with their own colour, if they have one.
+    parts: Vec<(SharedString, Option<Color>)>,
+    opens_list: bool,
+}
 
 fn totals_of(totals: &Totals) -> Vec<Total> {
+    let total = |icon, color, text: &String| Total {
+        icon,
+        color,
+        parts: vec![(text.clone().into(), None)],
+        opens_list: false,
+    };
+    let (added, removed) = &totals.lines;
     let cost = totals.cost.as_ref();
     [
-        Some((assets::SESSIONS, theme::BLUE, &totals.sessions)),
-        Some((assets::TOKENS, theme::TEAL, &totals.tokens)),
-        cost.map(|cost| (assets::COST, theme::GREEN, cost)),
-        Some((assets::LINES, theme::PINK, &totals.lines)),
+        Some(Total {
+            opens_list: true,
+            ..total(assets::SESSIONS, theme::BLUE, &totals.sessions)
+        }),
+        Some(total(assets::TOKENS, theme::TEAL, &totals.tokens)),
+        cost.map(|cost| total(assets::COST, theme::GREEN, cost)),
+        Some(Total {
+            icon: assets::LINES,
+            color: theme::ORANGE,
+            parts: vec![
+                (added.clone().into(), Some(theme::GREEN)),
+                (removed.clone().into(), Some(theme::RED)),
+            ],
+            opens_list: false,
+        }),
     ]
     .into_iter()
     .flatten()
-    .map(|(icon, color, text)| (icon, color, SharedString::from(text.clone())))
     .collect()
 }

@@ -6,12 +6,14 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::LazyLock;
+use std::time::Duration;
 
 use claude_activity::model::{ActivitySnapshot, SessionState};
+use claude_ultrawide::engine::Action;
 use claude_ultrawide::offscreen::Offscreen;
 use claude_ultrawide_core::config::Config;
 use claude_ultrawide_core::demo;
-use claude_ultrawide_core::view::View;
+use claude_ultrawide_core::view::{Days, Interaction, Stop, View};
 
 /// Make this process and its children draw with lavapipe, and in one time zone: the shift of the
 /// idle screen depends on absolute time. Every test calls it first.
@@ -43,12 +45,32 @@ fn view(snap: &ActivitySnapshot, cfg: &Config) -> View {
     View::new(snap, snap.now, None, cfg)
 }
 
+fn list(days: &Days) -> View {
+    let snap = demo::snapshot("sessions");
+    let interaction = Interaction {
+        days: Some(days.clone()),
+        ..Interaction::default()
+    };
+    View::with(&snap, &interaction, snap.now, None, &Config::default())
+}
+
+/// A screen on which the sessions at these places are being stopped.
+fn stopping(screen: &str, stops: &[(usize, Stop)]) -> View {
+    let snap = demo::snapshot(screen);
+    let id = |i: usize| snap.live[i].session_id.clone();
+    let interaction = Interaction {
+        stops: stops.iter().map(|(i, stop)| (id(*i), *stop)).collect(),
+        ..Interaction::default()
+    };
+    View::with(&snap, &interaction, snap.now, None, &Config::default())
+}
+
 /// The reference screens, and what they do not cover.
 fn cases() -> Vec<(&'static str, View)> {
     let cfg = Config::default();
     let mut cases: Vec<(&str, View)> = demo::SCREENS
         .into_iter()
-        .map(|screen| (screen, view(&demo::snapshot(screen), &cfg)))
+        .map(|screen| (screen, demo::view(screen, &cfg)))
         .collect();
 
     let snap = demo::snapshot("attention");
@@ -78,6 +100,25 @@ fn cases() -> Vec<(&'static str, View)> {
     for (name, screen) in [("long-wide", "attention"), ("long-narrow", "many")] {
         cases.push((name, view(&stretch(demo::snapshot(screen)), &cfg)));
     }
+    let all = [Stop::Asking, Stop::Asking, Stop::Stopping, Stop::Asking];
+    let all: Vec<_> = all.into_iter().chain([Stop::Failed]).enumerate().collect();
+    cases.push(("stop-wide", stopping("attention", &all)));
+    cases.push(("stop-narrow", stopping("many", &all)));
+    cases.push(("sessions-none", list(&Days::default())));
+    let mut days = demo::days(true);
+    days.today.truncate(3);
+    cases.push(("sessions-yesterday", list(&days)));
+    for (i, s) in days.today.iter_mut().enumerate() {
+        s.title =
+            "Проверка длинных заголовков и ещё немного text that never fits, whatever is done"
+                .into();
+        s.project = "a-repository-with-a-remarkably-long-name".into();
+        s.cost_usd = 1234.56;
+        s.state = [SessionState::NeedsPermission, SessionState::WaitingInput]
+            .get(i)
+            .copied();
+    }
+    cases.push(("sessions-long", list(&days)));
     cases
 }
 
@@ -170,4 +211,117 @@ fn render_demo_needs_no_display_server_and_is_reproducible() {
         let read = |out: &str| std::fs::read(dir.path().join(out).join(format!("{screen}.png")));
         assert_eq!(read("a").unwrap(), read("new/b").unwrap(), "{screen}");
     }
+}
+
+#[test]
+fn few_pixels_are_vivid_while_nothing_needs_attention() {
+    let calm = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/calm.png");
+    let image = image::open(calm).unwrap().into_rgb8();
+    let vivid = |p: &&image::Rgb<u8>| p.0.iter().max().unwrap() - p.0.iter().min().unwrap() > 90;
+    let share = image.pixels().filter(vivid).count() as f32 / image.pixels().len() as f32;
+    assert!((0.005..0.05).contains(&share), "{share}");
+}
+
+/// On "9 sessions" in the rail.
+const TOTAL: (f32, f32) = (1600.0, 374.0);
+
+#[test]
+fn clicks_ask_for_the_list_and_copy_the_command() {
+    fix_environment();
+    let cfg = Config::default();
+    let dir = tempfile::tempdir().unwrap();
+    let mut screen = Offscreen::new(demo::view("calm", &cfg)).unwrap();
+    // a tile does nothing outside of its button
+    screen.click(300.0, 80.0).unwrap();
+    screen.click(64.0, 60.0).unwrap();
+    assert_eq!(screen.actions(), []);
+    screen.click(TOTAL.0, TOTAL.1).unwrap();
+    assert_eq!(screen.actions(), [Action::ToggleList]);
+
+    let days = demo::days(true);
+    screen.show(list(&days)).unwrap();
+    let picture = |screen: &mut Offscreen, name: &str| {
+        let file = dir.path().join(name);
+        screen.save_png(&file).unwrap();
+        std::fs::read(file).unwrap()
+    };
+    // away from everything clickable
+    screen.move_pointer(1506.0, 5.0).unwrap();
+    assert_eq!(screen.actions(), [Action::Touched]);
+    let before = picture(&mut screen, "before.png");
+    screen.move_pointer(300.0, 90.0).unwrap();
+    assert_ne!(picture(&mut screen, "hover.png"), before);
+    screen.click(300.0, 90.0).unwrap();
+    let command = |i: usize| {
+        let s = days
+            .today
+            .iter()
+            .chain(days.yesterday.iter().flatten())
+            .nth(i);
+        let s = s.unwrap();
+        let dir = s.resume_dir.as_ref().unwrap();
+        format!("cd {dir} && claude --resume {}", s.session_id)
+    };
+    assert_eq!(screen.clipboard(), Some(command(0)));
+    screen.move_pointer(1506.0, 5.0).unwrap();
+    assert_ne!(picture(&mut screen, "copied.png"), before);
+    // a new view of the same list keeps "Copied"; it goes away by itself
+    screen.show(list(&days)).unwrap();
+    assert_ne!(picture(&mut screen, "still.png"), before);
+    screen.wait(Duration::from_secs(3));
+    assert_eq!(picture(&mut screen, "after.png"), before);
+
+    // the last row is one of yesterday's sessions
+    screen.scroll(300.0, 300.0, -5000.0).unwrap();
+    screen.click(300.0, 440.0).unwrap();
+    let last = days.today.len() + days.yesterday.as_ref().unwrap().len() - 1;
+    assert_eq!(screen.clipboard(), Some(command(last)));
+
+    screen.actions();
+    screen.click(1478.0, 38.0).unwrap();
+    assert_eq!(screen.actions(), [Action::CloseList]);
+}
+
+#[test]
+fn yesterday_is_offered_after_the_last_session_and_keeps_the_scroll_position() {
+    fix_environment();
+    let mut screen = Offscreen::new(list(&demo::days(false))).unwrap();
+    screen.scroll(300.0, 300.0, -5000.0).unwrap();
+    screen.actions();
+    screen.click(300.0, 440.0).unwrap();
+    assert_eq!(screen.actions(), [Action::ShowYesterday]);
+    // the last of today's sessions stays right above the place of the button
+    let days = demo::days(true);
+    screen.show(list(&days)).unwrap();
+    screen.click(300.0, 385.0).unwrap();
+    let id = &days.today.last().unwrap().session_id;
+    assert!(screen.clipboard().unwrap().ends_with(id.as_str()));
+}
+
+#[test]
+fn list_opens_from_the_idle_screen() {
+    fix_environment();
+    let mut screen = Offscreen::new(demo::view("idle", &Config::default())).unwrap();
+    screen.click(1420.0, 237.0).unwrap();
+    assert_eq!(screen.actions(), [Action::ToggleList]);
+}
+
+#[test]
+fn tile_button_and_question_stop_that_session() {
+    fix_environment();
+    let snap = demo::snapshot("attention");
+    let id = |i: usize| snap.live[i].session_id.clone();
+    let mut screen = Offscreen::new(stopping("attention", &[])).unwrap();
+    screen.click(812.0, 140.0).unwrap();
+    assert_eq!(screen.actions(), [Action::Stop(id(1))]);
+    screen
+        .show(stopping("attention", &[(1, Stop::Asking)]))
+        .unwrap();
+    // the button is gone while the question is open
+    screen.click(812.0, 140.0).unwrap();
+    assert_eq!(screen.actions(), []);
+    screen.click(900.0, 122.0).unwrap();
+    assert_eq!(screen.actions(), [Action::ConfirmStop(id(1))]);
+    screen.click(1030.0, 122.0).unwrap();
+    assert_eq!(screen.actions(), [Action::KeepSession]);
 }

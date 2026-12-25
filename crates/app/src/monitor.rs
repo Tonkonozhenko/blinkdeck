@@ -1,10 +1,11 @@
-//! Shows the dashboard on the monitor: an overlay surface that covers the output and takes neither
-//! focus nor input. It returns after the output, the compositor or the computer was away.
+//! Shows the dashboard on the monitor: an overlay surface that covers the output. It takes the
+//! pointer, but never the keyboard focus. It returns after the output, the compositor or the computer was away.
 
 use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::time::Duration;
 
 use anyhow::Context as _;
@@ -19,7 +20,7 @@ use gpui::{
 };
 use uuid::Uuid;
 
-use crate::engine::Engine;
+use crate::engine::{Action, Engine};
 use crate::input::{InputActivity, wayland};
 use crate::outputs::{self, Output};
 use crate::ui::{self, DashboardUi};
@@ -44,7 +45,8 @@ pub fn run(cfg: &Config, stop: &Arc<AtomicBool>) -> anyhow::Result<()> {
         return Ok(());
     };
     let (events, received) = async_channel::unbounded();
-    start_engine(cfg, stop, events.clone())?;
+    let (actions, performed) = mpsc::channel();
+    start_engine(cfg, stop, events.clone(), performed)?;
 
     let environment = GraphicalEnvironment {
         wayland_display: Some(socket.clone().into()),
@@ -73,6 +75,7 @@ pub fn run(cfg: &Config, stop: &Arc<AtomicBool>) -> anyhow::Result<()> {
                     socket,
                     configured,
                     events,
+                    actions,
                     dashboard: None,
                     window: None,
                     unmatched: None,
@@ -116,7 +119,12 @@ fn wait_for_compositor(stop: &AtomicBool) -> Option<PathBuf> {
     None
 }
 
-fn start_engine(cfg: &Config, stop: &Arc<AtomicBool>, events: Sender<Event>) -> anyhow::Result<()> {
+fn start_engine(
+    cfg: &Config,
+    stop: &Arc<AtomicBool>,
+    events: Sender<Event>,
+    actions: mpsc::Receiver<Action>,
+) -> anyhow::Result<()> {
     let (cfg, stop) = (cfg.clone(), stop.clone());
     let input = InputActivity::new(Arc::new(claude_activity::tracker::wall_clock));
     input.start();
@@ -124,7 +132,7 @@ fn start_engine(cfg: &Config, stop: &Arc<AtomicBool>, events: Sender<Event>) -> 
         .name("engine".into())
         .spawn(move || {
             let show = |view| events.try_send(Event::View(Box::new(view)));
-            if Engine::new(cfg, input).run(&stop, show).is_err() {
+            if Engine::new(cfg, input, actions).run(&stop, show).is_err() {
                 return; // the user interface has ended already
             }
             let _ = events.try_send(Event::Stop);
@@ -142,6 +150,7 @@ struct Monitor {
     /// Output name from the configuration.
     configured: Option<String>,
     events: Sender<Event>,
+    actions: mpsc::Sender<Action>,
     /// Exists from the first view on and moves from window to window.
     dashboard: Option<Entity<DashboardUi>>,
     window: Option<(WindowHandle<DashboardUi>, DisplayId)>,
@@ -156,12 +165,10 @@ impl Monitor {
             match event {
                 Event::View(view) => {
                     if let Some(dashboard) = &self.dashboard {
-                        dashboard.update(cx, |ui, cx| {
-                            ui.view = *view;
-                            cx.notify();
-                        });
+                        dashboard.update(cx, |ui, cx| ui.show(*view, cx));
                     } else {
-                        self.dashboard = Some(cx.new(|_| DashboardUi { view: *view }));
+                        let actions = self.actions.clone();
+                        self.dashboard = Some(cx.new(|_| DashboardUi::new(*view, actions)));
                         self.look(cx).await;
                     }
                 }
@@ -202,12 +209,7 @@ impl Monitor {
         let Some(display) = display else {
             return self.look_later(cx);
         };
-        let opened = cx.update(|cx| {
-            cx.open_window(options(display), move |window, _| {
-                window.set_input_region(Some(&[]));
-                dashboard
-            })
-        });
+        let opened = cx.update(|cx| cx.open_window(options(display), move |_, _| dashboard));
         match opened.await {
             Ok(window) => self.window = Some((window, display)),
             Err(e) => {

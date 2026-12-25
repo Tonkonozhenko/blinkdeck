@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc;
 
 use claude_activity::claude::events::EventTail;
 use claude_activity::claude::registry::read_registry;
@@ -17,7 +18,6 @@ use claude_ultrawide::monitor;
 use claude_ultrawide::offscreen::Offscreen;
 use claude_ultrawide_core::config::Config;
 use claude_ultrawide_core::demo;
-use claude_ultrawide_core::view::View;
 
 const PROGRAM: Program = Program {
     name: "claude-ultrawide",
@@ -170,14 +170,10 @@ pub fn uninstall_hooks(cfg: &Config) -> Result {
 
 pub fn render_demo(cfg: &Config, out: &Path) -> Result {
     std::fs::create_dir_all(out).map_err(|e| format!("cannot create {}: {e}", out.display()))?;
-    let view = |screen| {
-        let snap = demo::snapshot(screen);
-        View::new(&snap, snap.now, None, cfg)
-    };
-    let mut offscreen = Offscreen::new(view(demo::SCREENS[0]))?;
+    let mut offscreen = Offscreen::new(demo::view(demo::SCREENS[0], cfg))?;
     for screen in demo::SCREENS {
         let path = out.join(format!("{screen}.png"));
-        offscreen.show(view(screen))?;
+        offscreen.show(demo::view(screen, cfg))?;
         offscreen.save_png(&path)?;
         println!("{}", path.display());
     }
@@ -199,7 +195,9 @@ pub fn run(cfg: &Config, simulate: Option<&Path>) -> Result {
     // replace the file at once, so that nobody reads half of it
     let new = file.with_extension("new.png");
     let mut offscreen: Option<Offscreen> = None;
-    Engine::new(cfg.clone(), input).run(&stop, |view| {
+    // nobody can click on a file
+    let (_, actions) = mpsc::channel();
+    Engine::new(cfg.clone(), input, actions).run(&stop, |view| {
         let offscreen = match &mut offscreen {
             Some(o) => {
                 o.show(view)?;

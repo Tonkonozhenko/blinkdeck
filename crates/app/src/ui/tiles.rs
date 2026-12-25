@@ -1,14 +1,19 @@
 //! The tiles of the session area.
 
-use claude_ultrawide_core::view::{FinishedTile, Grid, ModelName, SessionTile, SummaryKind, Tile};
-use gpui::{Div, ParentElement, SharedString, Styled, div, px, relative};
+use claude_ultrawide_core::view::{Grid, ModelName, SessionTile, Stop, Tile};
+use gpui::prelude::FluentBuilder as _;
+use gpui::{AnyElement, Div, ParentElement, SharedString, Styled, div, px, relative};
 
 use super::assets::{self, Icon};
 use super::theme::{self, Color, TileColors, TileSizes};
-use super::{Paint, row};
+use super::{Click, OnClick, Paint, row};
 
+/// The button below the state icon.
+const STOP_HEIGHT: f32 = 44.0;
 /// Icons in the line of details.
 const DETAIL_ICON: f32 = 24.0;
+/// Between such an icon and its text.
+const DETAIL_GAP: f32 = 5.0;
 /// Line height of the large numbers, relative to their size.
 const NUMBER_LINE: f32 = 0.9;
 /// Distance from the bottom of such a line to its baseline, relative to the size: ascent 0.9 and
@@ -16,20 +21,19 @@ const NUMBER_LINE: f32 = 0.9;
 const NUMBER_BASELINE: f32 = 0.3 - (1.2 - NUMBER_LINE) / 2.0;
 
 impl Paint {
-    pub fn tile(self, tile: &Tile, grid: Grid) -> Div {
+    pub fn tile(self, tile: &Tile, grid: Grid, on_click: &OnClick) -> Div {
         let sizes = match grid {
             Grid::TwoColumns => &theme::WIDE,
             Grid::ThreeColumns => &theme::NARROW,
         };
         match tile {
-            Tile::Session(s) => self.session(s, grid, sizes),
-            Tile::Finished(f) => self.finished(f, grid, sizes),
+            Tile::Session(s) => self.session(s, grid, sizes, on_click),
             Tile::NoSessions(ago) => self.no_sessions(ago.as_deref(), sizes),
-            Tile::Summary(lines) => self.summary(lines),
+            Tile::More(text) => self.more(text),
         }
     }
 
-    fn session(self, s: &SessionTile, grid: Grid, sizes: &TileSizes) -> Div {
+    fn session(self, s: &SessionTile, grid: Grid, sizes: &TileSizes, on_click: &OnClick) -> Div {
         let colors = theme::state(s.state);
         let accent = |color| colors.accent(color);
         let label = self
@@ -43,7 +47,7 @@ impl Paint {
                     .then(|| self.icon(assets::REMOTE, 24.0, accent(theme::PINK))),
             )
             .children(s.experiment.then(|| {
-                let color = accent(theme::OLIVE);
+                let color = accent(theme::LIME);
                 row(4.0)
                     .flex_none()
                     .child(self.icon(assets::EXPERIMENT, 23.0, color))
@@ -75,44 +79,51 @@ impl Paint {
         });
         let elapsed = div().flex().flex_none().gap(px(6.0)).children(parts);
 
-        let neutral = accent(theme::NEUTRAL);
-        let detail = |icon, text: &String| self.detail(icon, neutral, text.clone(), colors.details);
+        let detail = |icon, color, text: &String| {
+            self.detail(icon, accent(color), text.clone(), colors.details)
+        };
         let lines = s.lines.as_ref().map(|(added, removed)| {
-            row(6.0)
+            row(DETAIL_GAP)
                 .flex_none()
-                .child(self.icon(assets::LINES, DETAIL_ICON, neutral))
+                .child(self.icon(assets::LINES, DETAIL_ICON, accent(theme::ORANGE)))
                 .child(self.text(added.clone(), accent(theme::GREEN)))
-                .child(self.text(removed.clone(), accent(theme::ROSE)))
+                .child(self.text(removed.clone(), accent(theme::RED)))
         });
         let details = self
             .details(&s.project, &colors, sizes)
             .children(s.model.as_ref().map(|m| self.model(m, &colors)))
-            .children(s.tokens.as_ref().map(|t| detail(assets::TOKENS, t)))
-            .children(s.cost.as_ref().map(|c| detail(assets::COST, c)))
+            .children(
+                s.tokens
+                    .as_ref()
+                    .map(|t| detail(assets::TOKENS, theme::TEAL, t)),
+            )
+            .children(
+                s.cost
+                    .as_ref()
+                    .map(|c| detail(assets::COST, theme::GREEN, c)),
+            )
             .children(lines);
+        let details = if s.stop == Stop::Asking {
+            self.stop_question(s, &colors, on_click)
+        } else {
+            details
+        };
+        let stop = matches!(s.stop, Stop::Offered | Stop::Failed).then(|| {
+            let button = div()
+                .flex()
+                .w_full()
+                .h(px(STOP_HEIGHT))
+                .items_center()
+                .justify_center()
+                .rounded_bl(px(theme::TILE_RADIUS))
+                .child(self.icon(assets::CLOSE, 26.0, colors.details));
+            let id = SharedString::from(format!("stop-{}", s.session_id));
+            let click = Click::Stop(s.session_id.clone());
+            self.clickable_in(colors.hover, id, button, click, on_click)
+        });
         let icon = assets::state(s.icon);
-        self.frame_tile(icon, &colors, sizes)
+        self.frame_tile(icon, &colors, sizes, stop)
             .child(self.body(grid, sizes, label, &s.title, &colors, elapsed, details))
-    }
-
-    fn finished(self, f: &FinishedTile, grid: Grid, sizes: &TileSizes) -> Div {
-        let colors = theme::FINISHED;
-        let detail =
-            |icon, text: &String| self.detail(icon, theme::NEUTRAL, text.clone(), colors.details);
-        let ended = self.number(
-            f.ended.clone(),
-            colors.title,
-            sizes.number,
-            NUMBER_LINE,
-            theme::BOLD,
-        );
-        let label = self.label("Finished", colors.label, sizes);
-        let details = self
-            .details(&f.project, &colors, sizes)
-            .child(detail(assets::DURATION, &f.duration))
-            .children(f.cost.as_ref().map(|c| detail(assets::COST, c)));
-        self.frame_tile(assets::FINISHED, &colors, sizes)
-            .child(self.body(grid, sizes, label, &f.title, &colors, ended, details))
     }
 
     fn no_sessions(self, ago: Option<&str>, sizes: &TileSizes) -> Div {
@@ -121,57 +132,97 @@ impl Paint {
             self.cut_text(t.to_string(), colors.details)
                 .text_size(px(25.0))
         });
-        self.frame_tile(assets::SESSIONS, &colors, sizes).child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_w_0()
-                .justify_center()
-                .gap(px(8.0))
-                .px(px(sizes.padding_left))
-                .child(self.title("No live sessions", &colors, sizes))
-                .children(ago),
-        )
+        self.frame_tile(assets::SESSIONS, &colors, sizes, None)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w_0()
+                    .justify_center()
+                    .gap(px(8.0))
+                    .px(px(sizes.padding_left))
+                    .child(self.title("No live sessions", &colors, sizes))
+                    .children(ago),
+            )
     }
 
-    fn summary(self, lines: &[(SummaryKind, String)]) -> Div {
-        let lines = lines.iter().map(|(kind, text)| {
-            let color = match kind {
-                SummaryKind::MoreSessions => theme::BLUE,
-                SummaryKind::MoreFinished => theme::GREEN,
-                SummaryKind::Dormant => theme::GREY,
-            };
-            row(14.0)
-                .child(self.icon(assets::summary(*kind), 34.0, color))
-                .child(self.text(text.clone(), theme::TEXT))
-        });
-        div()
-            .flex()
-            .flex_col()
-            .justify_center()
-            .gap(px(8.0))
+    fn more(self, text: &str) -> Div {
+        row(14.0)
             .px(px(24.0))
             .rounded(px(theme::TILE_RADIUS))
             .bg(self.color(theme::CARD))
             .text_size(px(28.0))
             .line_height(px(34.0))
             .font_weight(theme::BOLD)
-            .children(lines)
+            .child(self.icon(assets::LAYERS, 34.0, theme::BLUE))
+            .child(self.text(text.to_string(), theme::TEXT))
+    }
+
+    /// Takes the place of the details.
+    fn stop_question(self, s: &SessionTile, colors: &TileColors, on_click: &OnClick) -> Div {
+        // the signal colour does not stand out on a filled tile
+        let (stop, stop_text, stop_hover) = if colors.filled {
+            (colors.details, colors.tile, colors.hover)
+        } else {
+            (theme::RED_SIGNAL, theme::WHITE, theme::RED)
+        };
+        let button = |text: &'static str, background, color| {
+            row(0.0)
+                .h(px(40.0))
+                .px(px(26.0))
+                .rounded(px(10.0))
+                .bg(self.color(background))
+                .child(self.text(text, color))
+        };
+        let confirm = Click::ConfirmStop(s.session_id.clone());
+        let keep = button("Cancel", colors.block, colors.title);
+        row(12.0)
+            .text_size(px(24.0))
+            .line_height(px(30.0))
+            .font_weight(theme::BOLD)
+            .child(self.clickable_in(
+                stop_hover,
+                "confirm-stop",
+                button("Stop", stop, stop_text),
+                confirm,
+                on_click,
+            ))
+            .child(self.clickable_in(
+                colors.hover,
+                "keep-session",
+                keep,
+                Click::KeepSession,
+                on_click,
+            ))
     }
 
     /// The tile with its icon block; the caller adds the body.
-    fn frame_tile(self, icon: Icon, colors: &TileColors, sizes: &TileSizes) -> Div {
+    fn frame_tile(
+        self,
+        icon: Icon,
+        colors: &TileColors,
+        sizes: &TileSizes,
+        button: Option<AnyElement>,
+    ) -> Div {
+        let icon = div()
+            .flex()
+            .flex_1()
+            .items_center()
+            .justify_center()
+            // the button has room above its cross already
+            .when(button.is_some(), |d| d.pt(px(8.0)))
+            .child(self.icon(icon, sizes.state_icon, colors.icon));
         let block = div()
             .flex()
+            .flex_col()
             .flex_none()
             .w(px(sizes.block))
             .h_full()
-            .items_center()
-            .justify_center()
             .rounded_l(px(theme::TILE_RADIUS))
             .bg(self.color(colors.block))
-            .child(self.icon(icon, sizes.state_icon, colors.icon));
+            .child(icon)
+            .children(button);
         div()
             .flex()
             .overflow_hidden()
@@ -243,10 +294,10 @@ impl Paint {
     fn details(self, project: &str, colors: &TileColors, sizes: &TileSizes) -> Div {
         row(sizes.details_gap)
             .min_w_0()
-            .text_size(px(22.0))
-            .line_height(px(26.0))
+            .text_size(px(sizes.details))
+            .line_height(px(30.0))
             .child(
-                row(6.0)
+                row(DETAIL_GAP)
                     .min_w_0()
                     .child(self.icon(assets::PROJECT, DETAIL_ICON, colors.accent(theme::PROJECT)))
                     .child(self.cut_text(project.to_string(), colors.details)),
@@ -254,7 +305,7 @@ impl Paint {
     }
 
     fn detail(self, icon: Icon, icon_color: Color, text: String, color: Color) -> Div {
-        row(6.0)
+        row(DETAIL_GAP)
             .flex_none()
             .child(self.icon(icon, DETAIL_ICON, icon_color))
             .child(self.text(text, color))

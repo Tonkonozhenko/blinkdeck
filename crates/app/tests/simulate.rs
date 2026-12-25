@@ -79,7 +79,7 @@ fn hook_event_changes_the_picture_at_once_and_sigterm_ends_the_program() {
             .spawn()
             .unwrap(),
     );
-    let blue = |[r, _, b]: [u8; 3]| b > 80 && r < 60;
+    let blue = |[r, _, b]: [u8; 3]| b > 50 && r < 40;
     let red = |[r, _, b]: [u8; 3]| r > 120 && b < 60;
     wait_for(&path("out.png"), Duration::from_secs(20), blue);
 

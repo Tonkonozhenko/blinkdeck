@@ -5,13 +5,17 @@ on Wayland; other compositors need the layer-shell protocol.
 
 ![One of six sessions needs permission, two wait for an answer](crates/app/tests/golden/attention.png)
 
-Up to six sessions, with free tiles showing finished ones:
+Up to six sessions:
 
-![Two sessions are working, three have finished](crates/app/tests/golden/calm.png)
+![Two sessions are working](crates/app/tests/golden/calm.png)
 
 More than six:
 
 ![Eleven sessions in three columns](crates/app/tests/golden/many.png)
+
+A click on the number of sessions lists all of today's, and yesterday's on request:
+
+![List of today's sessions, two of them working](crates/app/tests/golden/sessions.png)
 
 No session for 15 minutes:
 
@@ -47,6 +51,25 @@ A session is dormant when it has been waiting for you or idle for longer than `d
 sessions running after you close their tab.
 
 `render` and `run --simulate` need no monitor or desktop, but a GPU or a software Vulkan driver (`mesa-vulkan-drivers` on Ubuntu).
+
+## Picking up a session
+
+Click "N sessions" on the dashboard or the idle screen. The list shows today's sessions, finished and dormant ones too, with
+the latest activity first; the mouse wheel scrolls it, and "Show yesterday" is at its end. A click on a session copies a command
+such as
+
+```sh
+cd /home/u/projects/web-shop && claude --resume 7f3c2a10-5b7e-4c55-9d0e-3f1f6a2b9c84
+```
+
+to the clipboard. Nothing is started. The list closes with a second click on "N sessions", with its X, or after a minute in
+which the mouse was not used on the dashboard.
+
+## Stopping a session
+
+The cross on a tile stops that session: its Claude Code process gets SIGTERM, as with `close`. The tile asks first, unless the
+session is idle and never got a reply. The question goes away after 10 seconds. If the process is still running after 5
+seconds, the tile says "Could not stop"; the log has the reason.
 
 ## Connecting to Claude Code
 
@@ -99,7 +122,8 @@ unplugged, the desktop restarted or the computer slept.
 Good to know:
 
 - It covers its monitor completely. Windows that open there are hidden behind it; stop the service to reach them:
-  `systemctl --user stop claude-ultrawide`. It never takes the keyboard focus, and clicks go through it.
+  `systemctl --user stop claude-ultrawide`. It never takes the keyboard focus, but it
+  does take clicks.
 - When the desktop's power saving turns the screens off, this monitor goes dark too, and you will not see it blink. The
   dashboard does not prevent that, because it would also keep your main monitor on.
 
@@ -120,7 +144,7 @@ blink_limit = 600             # seconds of waiting after which a session no long
 blink_resume_idle = 60        # keyboard or mouse input stops blinking; it resumes after this many seconds without
 session_idle_threshold = 1800 # seconds of waiting for you until a session counts as idle
 dormant_after = 3600          # seconds of waiting or idling until a session is dormant; 0 = never
-recent_max = 5                # finished sessions to list
+recent_max = 5                # finished sessions in `status --json`
 show_cost = true
 privacy = false               # project names instead of session titles
 ```

@@ -1,9 +1,11 @@
 //! What the monitor shows: snapshot, time, input time and configuration become a [`View`] with
 //! positions, sizes and finished texts. The user interface only draws it.
 
+use std::collections::HashMap;
+
 use claude_activity::blink::{BlinkController, BlinkSettings, Mode};
 use claude_activity::model::{
-    ActivitySnapshot, LimitWindow, RecentSession, Session, SessionState, Usage,
+    ActivitySnapshot, DaySession, LimitWindow, Session, SessionState, Usage,
 };
 
 use crate::config::Config;
@@ -36,10 +38,84 @@ pub enum Screen {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Dashboard {
-    pub grid: Grid,
-    /// Row by row; tile `i` is at `grid.position(i)`.
-    pub tiles: Vec<Tile>,
+    pub area: Area,
     pub status: Status,
+}
+
+/// What is left of the rail.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Area {
+    /// Row by row; tile `i` is at `grid.position(i)`.
+    Tiles(Grid, Vec<Tile>),
+    List(SessionList),
+}
+
+/// The sessions behind an open list.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Days {
+    pub today: Vec<DaySession>,
+    /// `None` until the user asks for them.
+    pub yesterday: Option<Vec<DaySession>>,
+}
+
+/// What the user has opened or started with the mouse.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Interaction {
+    /// Given while the list is open; it then replaces the tiles or the idle screen.
+    pub days: Option<Days>,
+    /// The session being stopped, by id.
+    pub stops: HashMap<String, Stop>,
+}
+
+/// How far stopping a session has come.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Stop {
+    /// Its tile has a button.
+    #[default]
+    Offered,
+    /// The user has to confirm it.
+    Asking,
+    Stopping,
+    /// The process is still there.
+    Failed,
+}
+
+/// Today's sessions, and yesterday's if loaded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionList {
+    /// `9 sessions`, next to the heading `Today`.
+    pub count: String,
+    pub items: Vec<ListItem>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum ListItem {
+    Session(SessionRow),
+    Heading(&'static str),
+    /// Stands where sessions would be.
+    Empty(&'static str),
+    ShowYesterday,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SessionRow {
+    pub session_id: String,
+    pub state: RowState,
+    pub label: &'static str,
+    pub title: String,
+    pub project: String,
+    pub cost: Option<String>,
+    /// Time of the last activity.
+    pub time: String,
+    /// Goes to the clipboard on a click.
+    pub command: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RowState {
+    Live(SessionState),
+    Dormant,
+    Finished,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -96,17 +172,21 @@ impl Grid {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+// nearly every tile is a session, and there are nine at most
+#[allow(clippy::large_enum_variant)]
 pub enum Tile {
     Session(SessionTile),
-    Finished(FinishedTile),
     /// `No live sessions`, with the time since the last one ended.
     NoSessions(Option<String>),
-    Summary(Vec<(SummaryKind, String)>),
+    /// `+3 more`: live sessions without a tile.
+    More(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SessionTile {
+    pub session_id: String,
     pub state: SessionState,
+    pub stop: Stop,
     pub icon: StateIcon,
     pub label: &'static str,
     pub detail: Option<String>,
@@ -138,22 +218,6 @@ pub struct ModelName {
     /// On a mismatch the served model and, if there is room, the selected one.
     pub text: String,
     pub mismatch: bool,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FinishedTile {
-    pub title: String,
-    pub ended: String,
-    pub project: String,
-    pub duration: String,
-    pub cost: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SummaryKind {
-    MoreSessions,
-    MoreFinished,
-    Dormant,
 }
 
 /// Clock, plan usage and today's totals.
@@ -189,7 +253,8 @@ pub struct Totals {
     pub sessions: String,
     pub tokens: String,
     pub cost: Option<String>,
-    pub lines: String,
+    /// Added and removed.
+    pub lines: (String, String),
 }
 
 impl Config {
@@ -209,18 +274,32 @@ impl Config {
 impl View {
     /// `last_input` is the time of the last keyboard or mouse input, `None` if unknown.
     pub fn new(snap: &ActivitySnapshot, now: f64, last_input: Option<f64>, cfg: &Config) -> View {
+        View::with(snap, &Interaction::default(), now, last_input, cfg)
+    }
+
+    pub fn with(
+        snap: &ActivitySnapshot,
+        interaction: &Interaction,
+        now: f64,
+        last_input: Option<f64>,
+        cfg: &Config,
+    ) -> View {
         let frame = BlinkController::new(cfg.blink_settings()).frame(snap, now, last_input);
         let status = Status::new(snap, now, cfg);
-        let screen = match frame.mode {
-            Mode::Dashboard => {
-                let (grid, tiles) = tiles(snap, now, cfg);
-                Screen::Dashboard(Dashboard {
-                    grid,
-                    tiles,
-                    status,
-                })
+        let mut brightness = frame.brightness;
+        let screen = match (&interaction.days, frame.mode) {
+            (Some(days), mode) => {
+                if mode == Mode::Idle {
+                    brightness = cfg.brightness;
+                }
+                let area = Area::List(SessionList::new(days, cfg));
+                Screen::Dashboard(Dashboard { area, status })
             }
-            Mode::Idle => Screen::Idle(Idle {
+            (None, Mode::Dashboard) => {
+                let area = tiles(snap, &interaction.stops, now, cfg);
+                Screen::Dashboard(Dashboard { area, status })
+            }
+            (None, Mode::Idle) => Screen::Idle(Idle {
                 status,
                 last_ended: snap
                     .last_ended_at
@@ -234,7 +313,7 @@ impl View {
         };
         View {
             screen,
-            brightness: frame.brightness,
+            brightness,
             saturation: cfg.saturation,
             // the most urgent session comes first
             frame: snap
@@ -254,76 +333,100 @@ fn cost(usd: f64, cfg: &Config) -> Option<String> {
     cfg.show_cost.then(|| format::cost(usd))
 }
 
-/// The layout rules: live sessions decide the number of columns, finished ones only fill what is
-/// left, and the last tile counts whatever has no tile of its own.
-fn tiles(snap: &ActivitySnapshot, now: f64, cfg: &Config) -> (Grid, Vec<Tile>) {
-    let dormant = snap.dormant.len();
-    let mut tiles = Vec::new();
-    if snap.live.is_empty() {
+/// The layout rules: live sessions decide the number of columns, and the last tile counts those that
+/// have no tile of their own.
+fn tiles(snap: &ActivitySnapshot, stops: &HashMap<String, Stop>, now: f64, cfg: &Config) -> Area {
+    let live = snap.live.len();
+    if live == 0 {
         let ago = |t| format!("Last one ended {} ago", format::duration(now - t));
-        tiles.push(Tile::NoSessions(snap.last_ended_at.map(ago)));
+        let tile = Tile::NoSessions(snap.last_ended_at.map(ago));
+        return Area::Tiles(Grid::TwoColumns, vec![tile]);
     }
-
-    let needed = tiles.len() + snap.live.len() + usize::from(dormant > 0);
-    let grid = if needed <= Grid::TwoColumns.capacity() {
+    let grid = if live <= Grid::TwoColumns.capacity() {
         Grid::TwoColumns
     } else {
         Grid::ThreeColumns
     };
-    // all sessions, or as many as fit next to the summary
-    let shown = if needed <= grid.capacity() {
-        snap.live.len()
+    let shown = if live <= grid.capacity() {
+        live
     } else {
         grid.capacity() - 1
     };
-    let live = &snap.live[..shown];
-    tiles.extend(
-        live.iter()
-            .map(|s| Tile::Session(SessionTile::new(s, now, grid, cfg))),
-    );
-
-    let more = snap.live.len() - shown;
-    let free = grid.capacity() - tiles.len();
-    let summary = more > 0 || dormant > 0 || snap.recent.len() > free;
-    // `free` is 0 if live sessions take every tile; then finished ones are not counted either
-    let room = free.saturating_sub(usize::from(summary));
-    let finished = &snap.recent[..room.min(snap.recent.len())];
-    tiles.extend(
-        finished
-            .iter()
-            .map(|r| Tile::Finished(FinishedTile::new(r, cfg))),
-    );
-
-    if summary && free > 0 {
-        let more_finished = snap.recent.len() - finished.len();
-        let lines = [
-            (more, SummaryKind::MoreSessions, format!("+{more} more")),
-            (
-                more_finished,
-                SummaryKind::MoreFinished,
-                format!("{more_finished} more finished"),
-            ),
-            (dormant, SummaryKind::Dormant, format!("{dormant} dormant")),
-        ];
-        let lines = lines.into_iter().filter(|(n, ..)| *n > 0);
-        tiles.push(Tile::Summary(
-            lines.map(|(_, kind, text)| (kind, text)).collect(),
-        ));
+    let tile = |s: &Session| {
+        let stop = stops.get(&s.session_id).copied().unwrap_or_default();
+        Tile::Session(SessionTile::new(s, stop, now, grid, cfg))
+    };
+    let mut tiles: Vec<Tile> = snap.live[..shown].iter().map(tile).collect();
+    if shown < live {
+        tiles.push(Tile::More(format!("+{} more", live - shown)));
     }
-    (grid, tiles)
+    Area::Tiles(grid, tiles)
+}
+
+impl SessionList {
+    fn new(days: &Days, cfg: &Config) -> SessionList {
+        let rows = |sessions: &[DaySession], empty| {
+            if sessions.is_empty() {
+                return vec![ListItem::Empty(empty)];
+            }
+            let row = |s| ListItem::Session(SessionRow::new(s, cfg));
+            sessions.iter().map(row).collect()
+        };
+        let mut items = rows(&days.today, "No sessions today");
+        match &days.yesterday {
+            None => items.push(ListItem::ShowYesterday),
+            Some(yesterday) => {
+                items.push(ListItem::Heading("Yesterday"));
+                items.extend(rows(yesterday, "No sessions yesterday"));
+            }
+        }
+        SessionList {
+            count: format::count(days.today.len() as u64, "session"),
+            items,
+        }
+    }
+}
+
+impl SessionRow {
+    fn new(s: &DaySession, cfg: &Config) -> SessionRow {
+        let (state, label) = match s.state {
+            _ if s.dormant => (RowState::Dormant, "Dormant"),
+            Some(state) => (RowState::Live(state), label(state)),
+            None => (RowState::Finished, "Finished"),
+        };
+        SessionRow {
+            session_id: s.session_id.clone(),
+            state,
+            label,
+            title: title(&s.title, &s.project, cfg),
+            project: s.project.clone(),
+            cost: cost(s.cost_usd, cfg),
+            time: format::local(s.last_activity, "%H:%M"),
+            command: format::resume_command(s.resume_dir.as_deref(), &s.session_id),
+        }
+    }
+}
+
+fn label(state: SessionState) -> &'static str {
+    match state {
+        SessionState::NeedsPermission => "Needs permission",
+        SessionState::WaitingInput => "Your turn",
+        SessionState::Working => "Working",
+        SessionState::Idle => "Idle",
+    }
 }
 
 impl SessionTile {
-    fn new(s: &Session, now: f64, grid: Grid, cfg: &Config) -> SessionTile {
+    fn new(s: &Session, stop: Stop, now: f64, grid: Grid, cfg: &Config) -> SessionTile {
         let detail = s.detail.as_deref();
-        let (label, icon) = match s.state {
-            SessionState::NeedsPermission => ("Needs permission", StateIcon::Permission),
-            SessionState::WaitingInput if detail.is_some() => ("Your turn", StateIcon::Question),
-            SessionState::WaitingInput => ("Your turn", StateIcon::YourTurn),
+        let icon = match s.state {
+            SessionState::NeedsPermission => StateIcon::Permission,
+            SessionState::WaitingInput if detail.is_some() => StateIcon::Question,
+            SessionState::WaitingInput => StateIcon::YourTurn,
             // the only detail of a working session is its background tasks
-            SessionState::Working if detail.is_some() => ("Working", StateIcon::BackgroundTasks),
-            SessionState::Working => ("Working", StateIcon::Working),
-            SessionState::Idle => ("Idle", StateIcon::Idle),
+            SessionState::Working if detail.is_some() => StateIcon::BackgroundTasks,
+            SessionState::Working => StateIcon::Working,
+            SessionState::Idle => StateIcon::Idle,
         };
         let detail = detail.map(|d| match s.state {
             SessionState::NeedsPermission => format!("to run {d}"),
@@ -341,8 +444,15 @@ impl SessionTile {
         SessionTile {
             state: s.state,
             icon,
-            label,
-            detail,
+            label: match stop {
+                Stop::Offered => label(s.state),
+                Stop::Asking => "Stop this session?",
+                Stop::Stopping => "Stopping…",
+                Stop::Failed => "Could not stop",
+            },
+            detail: detail.filter(|_| stop == Stop::Offered),
+            session_id: s.session_id.clone(),
+            stop,
             remote: s.remote,
             experiment: s.experiment,
             title: title(&s.title, &s.project, cfg),
@@ -372,18 +482,6 @@ impl ModelName {
     }
 }
 
-impl FinishedTile {
-    fn new(r: &RecentSession, cfg: &Config) -> FinishedTile {
-        FinishedTile {
-            title: title(&r.title, &r.project, cfg),
-            ended: format::local(r.ended_at, "%H:%M"),
-            project: r.project.clone(),
-            duration: format::duration(r.duration()),
-            cost: cost(r.cost_usd, cfg),
-        }
-    }
-}
-
 impl Status {
     fn new(snap: &ActivitySnapshot, now: f64, cfg: &Config) -> Status {
         let limits = snap.limits.as_ref();
@@ -402,10 +500,9 @@ impl Status {
                 sessions: format::count(t.sessions, "session"),
                 tokens: format!("{} tokens", format::compact(t.tokens())),
                 cost: cost(t.cost_usd, cfg),
-                lines: format!(
-                    "{} {}",
+                lines: (
                     format::added(t.lines_added),
-                    format::removed(t.lines_removed)
+                    format::removed(t.lines_removed),
                 ),
             },
         }
@@ -433,6 +530,7 @@ impl Limit {
 mod tests {
     use super::*;
     use crate::demo;
+    use claude_activity::model::RecentSession;
 
     const NOW: f64 = 1_800_000_000.0;
 
@@ -454,7 +552,7 @@ mod tests {
             started_at: NOW - 100.0 - i as f64,
             ..sample.clone()
         };
-        let sample = snap.recent[0].clone();
+        let sample = demo::snapshot("empty").recent[0].clone();
         snap.recent = (0..finished)
             .map(|i| RecentSession {
                 title: format!("finished {i}"),
@@ -481,24 +579,25 @@ mod tests {
         }
     }
 
-    /// Number of columns and one word per tile: a title, `none`, or the lines of the summary.
+    fn tiles_of(d: Dashboard) -> (Grid, Vec<Tile>) {
+        match d.area {
+            Area::Tiles(grid, tiles) => (grid, tiles),
+            Area::List(_) => panic!("list"),
+        }
+    }
+
+    /// Number of columns and one word per tile: a title, `none`, or the count of the others.
     fn layout(live: usize, attention: usize, finished: usize, dormant: usize) -> (usize, String) {
-        let d = dashboard(
-            &snap(live, attention, finished, dormant),
-            &Config::default(),
-        );
-        assert!(d.tiles.len() <= d.grid.capacity());
+        let snap = snap(live, attention, finished, dormant);
+        let (grid, tiles) = tiles_of(dashboard(&snap, &Config::default()));
+        assert!(tiles.len() <= grid.capacity());
         let word = |t: &Tile| match t {
             Tile::Session(s) => s.title.replace("live ", ""),
-            Tile::Finished(f) => f.title.replace("finished ", "f"),
             Tile::NoSessions(_) => "none".into(),
-            Tile::Summary(lines) => {
-                let lines: Vec<&str> = lines.iter().map(|(_, text)| text.as_str()).collect();
-                format!("[{}]", lines.join(", "))
-            }
+            Tile::More(text) => format!("[{text}]"),
         };
-        let words: Vec<String> = d.tiles.iter().map(word).collect();
-        (d.grid.columns(), words.join(" "))
+        let words: Vec<String> = tiles.iter().map(word).collect();
+        (grid.columns(), words.join(" "))
     }
 
     #[test]
@@ -516,13 +615,13 @@ mod tests {
     }
 
     #[test]
-    fn dormant_sessions_take_one_tile() {
-        assert_eq!(layout(1, 0, 0, 2), (2, "0 [2 dormant]".into()));
-        assert_eq!(layout(6, 0, 0, 2), (3, "0 1 2 3 4 5 [2 dormant]".into()));
-        assert_eq!(
-            layout(9, 0, 0, 1),
-            (3, "0 1 2 3 4 5 6 7 [+1 more, 1 dormant]".into())
-        );
+    fn finished_and_dormant_sessions_have_no_tile() {
+        assert_eq!(layout(2, 0, 3, 2), (2, "0 1".into()));
+        assert_eq!(layout(6, 0, 0, 2), (2, "0 1 2 3 4 5".into()));
+        assert_eq!(layout(0, 0, 1, 2), (2, "none".into()));
+        // only dormant ones
+        let screen = view(&snap(0, 0, 0, 2), &Config::default()).screen;
+        assert!(matches!(screen, Screen::Idle(_)));
     }
 
     #[test]
@@ -532,32 +631,134 @@ mod tests {
     }
 
     #[test]
-    fn finished_sessions_fill_free_tiles_only() {
-        for ((live, finished, dormant), columns, tiles) in [
-            ((2, 3, 0), 2, "0 1 f0 f1 f2"),
-            ((2, 4, 0), 2, "0 1 f0 f1 f2 f3"),
-            ((2, 5, 0), 2, "0 1 f0 f1 f2 [2 more finished]"),
-            ((2, 5, 2), 2, "0 1 f0 f1 f2 [2 more finished, 2 dormant]"),
-            ((5, 1, 0), 2, "0 1 2 3 4 f0"),
-            ((5, 3, 0), 2, "0 1 2 3 4 [3 more finished]"),
-            ((6, 3, 0), 2, "0 1 2 3 4 5"),
-            ((7, 2, 0), 3, "0 1 2 3 4 5 6 f0 f1"),
-            ((9, 3, 0), 3, "0 1 2 3 4 5 6 7 8"),
-        ] {
-            assert_eq!(layout(live, 0, finished, dormant), (columns, tiles.into()));
+    fn without_live_sessions_the_only_tile_says_so() {
+        let (_, tiles) = tiles_of(dashboard(&snap(0, 0, 2, 0), &Config::default()));
+        let ago = Some("Last one ended 3 min ago".to_string());
+        assert_eq!(tiles, [Tile::NoSessions(ago)]);
+    }
+
+    fn open(days: &Days) -> Interaction {
+        Interaction {
+            days: Some(days.clone()),
+            ..Interaction::default()
         }
     }
 
     #[test]
-    fn without_live_sessions_the_first_tile_says_so() {
-        assert_eq!(layout(0, 0, 2, 0), (2, "none f0 f1".into()));
+    fn tile_says_how_far_stopping_has_come() {
+        let snap = demo::snapshot("attention");
+        for (stop, label, detail) in [
+            (Stop::Offered, "Needs permission", Some("to run Bash")),
+            (Stop::Asking, "Stop this session?", None),
+            (Stop::Stopping, "Stopping…", None),
+            (Stop::Failed, "Could not stop", None),
+        ] {
+            let interaction = Interaction {
+                stops: HashMap::from([(snap.live[0].session_id.clone(), stop)]),
+                ..Interaction::default()
+            };
+            let view = View::with(&snap, &interaction, snap.now, None, &Config::default());
+            let Screen::Dashboard(d) = view.screen else {
+                panic!("idle screen")
+            };
+            let (_, tiles) = tiles_of(d);
+            let (Tile::Session(first), Tile::Session(second)) = (&tiles[0], &tiles[1]) else {
+                panic!("no sessions")
+            };
+            assert_eq!((first.stop, first.label), (stop, label));
+            assert_eq!(first.detail.as_deref(), detail);
+            assert_eq!(second.stop, Stop::Offered);
+        }
+    }
+
+    /// The items of a list opened on `screen`, one line each.
+    fn list(screen: &str, days: &Days, cfg: &Config) -> (View, Vec<String>) {
+        let snap = demo::snapshot(screen);
+        let view = View::with(&snap, &open(days), snap.now, None, cfg);
+        let Screen::Dashboard(d) = &view.screen else {
+            panic!("idle screen")
+        };
+        let Area::List(list) = &d.area else {
+            panic!("tiles")
+        };
+        let line = |item: &ListItem| match item {
+            ListItem::Session(r) => {
+                let cost = r.cost.as_deref().unwrap_or("-");
+                format!("{}|{}|{}|{}|{cost}", r.label, r.title, r.project, r.time)
+            }
+            ListItem::Heading(text) => format!("# {text}"),
+            ListItem::Empty(text) => text.to_string(),
+            ListItem::ShowYesterday => "[show yesterday]".into(),
+        };
+        let lines = list.items.iter().map(line).collect();
+        (view, lines)
+    }
+
+    #[test]
+    fn list_shows_today_and_offers_yesterday() {
+        let days = demo::days(false);
+        let (view, lines) = list("sessions", &days, &Config::default());
+        assert_eq!(lines.len(), 10);
         assert_eq!(
-            layout(0, 0, 5, 1),
-            (2, "none f0 f1 f2 f3 [1 more finished, 1 dormant]".into())
+            lines[0],
+            "Working|Draft the release notes|docs-site|14:32|$0.40"
         );
-        let d = dashboard(&snap(0, 0, 1, 0), &Config::default());
-        let ago = Some("Last one ended 3 min ago".to_string());
-        assert_eq!(d.tiles[0], Tile::NoSessions(ago));
+        let count = |label: &str| lines.iter().filter(|l| l.starts_with(label)).count();
+        assert_eq!((count("Finished|"), count("Dormant|")), (5, 2));
+        assert_eq!(lines[9], "[show yesterday]");
+        let Screen::Dashboard(Dashboard {
+            area: Area::List(l),
+            status,
+        }) = view.screen
+        else {
+            panic!("no list")
+        };
+        assert_eq!(l.count, "9 sessions");
+        assert_eq!(status.totals.sessions, l.count);
+        let ListItem::Session(row) = &l.items[0] else {
+            panic!("no session")
+        };
+        assert!(row.command.starts_with("cd /home/u/projects/docs-site && "));
+    }
+
+    #[test]
+    fn list_shows_yesterday_once_loaded_and_says_when_there_is_nothing() {
+        let days = demo::days(true);
+        let (_, lines) = list("sessions", &days, &Config::default());
+        assert_eq!(lines[9], "# Yesterday");
+        assert_eq!(lines.len(), 10 + days.yesterday.unwrap().len());
+
+        let mut none = Days::default();
+        let (_, lines) = list("sessions", &none, &Config::default());
+        assert_eq!(lines, ["No sessions today", "[show yesterday]"]);
+        none.yesterday = Some(Vec::new());
+        let (_, lines) = list("sessions", &none, &Config::default());
+        let expected = ["No sessions today", "# Yesterday", "No sessions yesterday"];
+        assert_eq!(lines, expected);
+    }
+
+    #[test]
+    fn list_respects_privacy_and_hidden_cost() {
+        let cfg = Config {
+            privacy: true,
+            show_cost: false,
+            ..Config::default()
+        };
+        let (view, lines) = list("sessions", &demo::days(true), &cfg);
+        assert_eq!(lines[0], "Working|docs-site|docs-site|14:32|-");
+        assert!(!format!("{view:?}").contains("release notes"));
+    }
+
+    #[test]
+    fn open_list_keeps_blinking_and_lights_up_the_idle_screen() {
+        let cfg = Config::default();
+        let days = demo::days(false);
+        let (waiting, _) = list("attention", &days, &cfg);
+        assert_eq!(waiting.frame, Some(SessionState::NeedsPermission));
+        let snap = demo::snapshot("attention");
+        let off = View::with(&snap, &open(&days), snap.now + 0.5, None, &cfg);
+        assert_eq!((off.brightness, off.frame), (35, None));
+        assert_eq!(list("idle", &days, &cfg).0.brightness, 100);
     }
 
     #[test]
@@ -584,7 +785,7 @@ mod tests {
     /// The tile of the session whose title contains `title`.
     fn tile(screen: &str, title: &str) -> SessionTile {
         let d = dashboard(&demo::snapshot(screen), &Config::default());
-        let found = d.tiles.into_iter().find_map(|t| match t {
+        let found = tiles_of(d).1.into_iter().find_map(|t| match t {
             Tile::Session(s) if s.title.contains(title) => Some(s),
             _ => None,
         });
@@ -639,8 +840,8 @@ mod tests {
             }
         }
         // markers stay
-        let d = dashboard(&demo::snapshot("permission"), &cfg);
-        assert!(matches!(&d.tiles[0], Tile::Session(s) if s.remote && s.title == "media-sync"));
+        let (_, tiles) = tiles_of(dashboard(&demo::snapshot("permission"), &cfg));
+        assert!(matches!(&tiles[0], Tile::Session(s) if s.remote && s.title == "media-sync"));
     }
 
     #[test]

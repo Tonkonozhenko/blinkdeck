@@ -8,7 +8,7 @@ when a session needs them.
 ## Requirements
 
 ### Requirement: Owns the monitor
-The dashboard SHALL cover the whole target monitor, above panels and windows, without decorations, from login until it is stopped. It SHALL NOT take keyboard focus or react to the pointer, and SHALL NOT appear on any other monitor.
+The dashboard SHALL cover the whole target monitor, above panels and windows, without decorations, from login until it is stopped. It SHALL accept the pointer, SHALL NOT take keyboard focus, and SHALL NOT appear on any other monitor.
 
 #### Scenario: Login
 - **WHEN** the user logs in with the monitor connected and the service enabled
@@ -17,6 +17,10 @@ The dashboard SHALL cover the whole target monitor, above panels and windows, wi
 #### Scenario: Typing elsewhere
 - **WHEN** the dashboard appears or redraws while the user types in a window on the main monitor
 - **THEN** that window keeps the keyboard focus
+
+#### Scenario: Clicking the dashboard
+- **WHEN** the user clicks anywhere on the dashboard while a window on the main monitor has the keyboard focus
+- **THEN** that window keeps the keyboard focus, and no window behind the dashboard receives the click
 
 ### Requirement: Monitor selection
 The system SHALL find the target monitor automatically by the Waveshare model name, or else by a logical size of 1920×480. A configured output name SHALL override this.
@@ -68,36 +72,22 @@ Sessions that need attention SHALL be placed before all others, in tiles of the 
 - **THEN** that session's tile comes first and has the same size as the others
 
 ### Requirement: Many sessions
-Up to six tiles SHALL be shown in two columns. When live sessions and the dormant count need more, the system SHALL use three columns with up to nine tiles, showing at least state, elapsed time, title, project and model. Live sessions that still do not fit SHALL be counted as "+N more" in the last tile.
+Up to six tiles SHALL be shown in two columns. When live sessions need more, the system SHALL use three columns with up to nine tiles, showing at least state, elapsed time, title, project and model. Live sessions that still do not fit SHALL be counted as "+N more" in the last tile.
 
 #### Scenario: Eleven sessions
 - **WHEN** eleven sessions are live and two of them need attention
 - **THEN** those two come first, eight sessions have a tile, and the last tile shows "+3 more"
 
-### Requirement: Dormant count
-Dormant sessions SHALL NOT get a tile. When any exist, the session area SHALL show "N dormant".
-
-#### Scenario: Two dormant sessions
-- **WHEN** one session is working and two are dormant
-- **THEN** one session tile and "2 dormant" are shown
-
-### Requirement: Finished sessions
-Finished sessions SHALL fill the tiles that live sessions leave free, newest first, with title, project, duration, cost and end time. Those that do not fit SHALL be counted as "N more finished". They SHALL look different from live sessions and SHALL NOT make the other tiles smaller.
-
-#### Scenario: Calm afternoon
-- **WHEN** two sessions are working and three finished today
-- **THEN** the three finished sessions are shown in tiles after the two working ones
-
-#### Scenario: No room
-- **WHEN** live sessions need all tiles
-- **THEN** no finished sessions are shown
+#### Scenario: Six live and some dormant
+- **WHEN** six sessions are live and two more are dormant
+- **THEN** six tiles are shown in two columns
 
 ### Requirement: No live sessions
-When no session is live but one finished within the idle timeout, the system SHALL show "No live sessions" with the time since the last one ended, and the finished sessions.
+When no session is live but one finished within the idle timeout, the system SHALL show "No live sessions" with the time since the last one ended.
 
 #### Scenario: Last session just ended
 - **WHEN** the only session ended 3 minutes ago
-- **THEN** the screen shows "No live sessions" and "Last one ended 3 min ago" at normal brightness
+- **THEN** the screen shows "No live sessions" and "Last one ended 3 min ago" at normal brightness, and no tile for the finished session
 
 ### Requirement: Clock, plan usage and totals
 The dashboard SHALL always show the time and date, plan usage, and today's sessions, tokens, cost and lines changed. For each plan window it SHALL show the percentage, a bar and the reset time, with the 5-hour window most prominent. Bars SHALL be green below 50 %, amber below 80 % and red from 80 %.
@@ -208,3 +198,21 @@ The system SHALL render its reference screens from sample data to PNG files, and
 #### Scenario: Demo render
 - **WHEN** the user runs `claude-ultrawide render --demo -o out/` on a machine without a monitor
 - **THEN** `out/` contains a 1920×480 PNG for each reference screen
+
+### Requirement: Only live sessions have tiles
+The tiles SHALL show live sessions that are not dormant. Finished and dormant sessions SHALL have neither a tile nor a count among the tiles, and space that the shown sessions leave free SHALL stay empty.
+
+#### Scenario: Calm afternoon
+- **WHEN** two sessions are working, three finished today and two are dormant
+- **THEN** exactly two tiles are shown
+
+### Requirement: Bright colours on small parts only
+Backgrounds of tiles, icon blocks and cards SHALL be dark and close to neutral. Vivid colours SHALL be used for icons, state labels, added and removed lines, and usage bars. Tiles that need attention, the attention frame and the model warning are exempt. Without them, vivid colours SHALL cover less than 5 % of the picture.
+
+#### Scenario: Calm screen
+- **WHEN** two sessions are working and none needs attention
+- **THEN** less than 5 % of the pixels have a difference of more than 90 (of 255) between their strongest and weakest colour channel
+
+#### Scenario: Lines changed
+- **WHEN** lines were added and removed today
+- **THEN** the added count is green and the removed count is red, in dark tiles and in today's totals

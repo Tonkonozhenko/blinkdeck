@@ -3,7 +3,7 @@
 use std::borrow::Cow;
 
 use claude_ultrawide_core::format::Family;
-use claude_ultrawide_core::view::{StateIcon, SummaryKind};
+use claude_ultrawide_core::view::StateIcon;
 
 macro_rules! font {
     ($name:literal) => {
@@ -48,7 +48,6 @@ icons! {
     TOKENS = "coins";
     COST = "circle-dollar-sign";
     LINES = "file-diff";
-    DURATION = "timer";
     DATE = "calendar-days";
     WEEK = "calendar-range";
     GAUGE = "gauge";
@@ -57,6 +56,9 @@ icons! {
     REMOTE = "smartphone";
     EXPERIMENT = "flask-conical";
     WARNING = "triangle-exclamation-point";
+    COPY = "copy";
+    CHECK = "check";
+    CLOSE = "x";
 }
 
 pub fn state(icon: StateIcon) -> Icon {
@@ -77,13 +79,5 @@ pub fn family(family: Family) -> Icon {
         Family::Haiku => HAIKU,
         Family::Fable => FABLE,
         Family::Other => OTHER_MODEL,
-    }
-}
-
-pub fn summary(kind: SummaryKind) -> Icon {
-    match kind {
-        SummaryKind::MoreSessions => LAYERS,
-        SummaryKind::MoreFinished => FINISHED,
-        SummaryKind::Dormant => MOON,
     }
 }

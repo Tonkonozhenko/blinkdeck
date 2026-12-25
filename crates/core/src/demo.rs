@@ -2,9 +2,12 @@
 
 use chrono::{Local, NaiveDate, TimeZone};
 use claude_activity::model::{
-    ActivitySnapshot, DailyTotals, LimitWindow, PlanLimits, RecentSession, Session, SessionState,
-    Usage,
+    ActivitySnapshot, DailyTotals, DaySession, LimitWindow, PlanLimits, RecentSession, Session,
+    SessionState, Usage,
 };
+
+use crate::config::Config;
+use crate::view::{Days, Interaction, View};
 
 const MIN: f64 = 60.0;
 const HOUR: f64 = 3600.0;
@@ -15,7 +18,15 @@ const HAIKU: &str = "claude-haiku-5-5";
 const FABLE: &str = "claude-fable-5-2";
 
 /// Names of the reference screens.
-pub const SCREENS: [&str; 6] = ["permission", "attention", "calm", "many", "empty", "idle"];
+pub const SCREENS: [&str; 7] = [
+    "permission",
+    "attention",
+    "calm",
+    "many",
+    "empty",
+    "idle",
+    "sessions",
+];
 
 /// Local time on Friday, 25 December 2026.
 fn at(hour: u32, minute: u32) -> f64 {
@@ -41,7 +52,8 @@ fn session(
     let since = now - minutes * MIN;
     let working = state == SessionState::Working;
     Session {
-        session_id: title.into(),
+        // unique, and without the title, which privacy mode hides
+        session_id: format!("{project}-{}", title.len()),
         pid: 1,
         title: title.into(),
         project: project.into(),
@@ -77,32 +89,70 @@ fn finished(title: &str, project: &str, ended_at: f64, minutes: f64, cost: f64) 
     }
 }
 
-fn recent() -> Vec<RecentSession> {
-    vec![
-        finished(
-            "Rename the API clients",
-            "billing-api",
-            at(14, 10),
-            35.0,
-            1.90,
-        ),
-        finished(
-            "Update the colour tokens",
-            "web-shop",
-            at(13, 22),
-            12.0,
-            0.55,
-        ),
-        finished(
-            "Investigate slow start-up",
-            "media-sync",
-            at(12, 48),
-            64.0,
-            3.20,
-        ),
-        finished("Pin the base image", "report-tool", at(11, 30), 9.0, 0.21),
-        finished("Sort the changelog", "docs-site", at(10, 5), 6.0, 0.12),
-    ]
+/// The sessions behind the screen `sessions`.
+pub fn days(with_yesterday: bool) -> Days {
+    let day = |title: &str, project: &str, last_activity, cost_usd| DaySession {
+        session_id: "7f3c2a10-5b7e-4c55-9d0e-3f1f6a2b9c84".into(),
+        title: title.into(),
+        project: project.into(),
+        resume_dir: Some(format!("/home/u/projects/{project}")),
+        state: None,
+        dormant: false,
+        last_activity,
+        cost_usd,
+    };
+    let snap = snapshot("sessions");
+    let live = snap.live.iter().map(|s| (s, false));
+    let live = live.chain(snap.dormant.iter().map(|s| (s, true)));
+    let mut today: Vec<DaySession> = live
+        .map(|(s, dormant)| DaySession {
+            state: Some(s.state),
+            dormant,
+            ..day(
+                &s.title,
+                &s.project,
+                if dormant { s.state_since } else { snap.now },
+                s.usage.cost_usd,
+            )
+        })
+        .collect();
+    today.extend([
+        day("Rename the API clients", "billing-api", at(14, 10), 1.90),
+        day("Update the colour tokens", "web-shop", at(13, 22), 0.55),
+        day("Investigate slow start-up", "media-sync", at(12, 48), 3.20),
+        day("Pin the base image", "report-tool", at(11, 30), 0.21),
+        day("Sort the changelog", "docs-site", at(10, 5), 0.12),
+    ]);
+    today.sort_by(|a, b| b.last_activity.total_cmp(&a.last_activity));
+    let before = |hour, minute| at(hour, minute) - 24.0 * HOUR;
+    let yesterday = vec![
+        day("Cache the search results", "web-shop", before(18, 40), 2.75),
+        day("Explain the billing job", "etl-jobs", before(16, 5), 0.34),
+        day("Add a health check", "auth-portal", before(11, 52), 1.12),
+    ];
+    let mut days = Days {
+        today,
+        yesterday: with_yesterday.then_some(yesterday),
+    };
+    // sessions are told apart by their id
+    let all = days
+        .today
+        .iter_mut()
+        .chain(days.yesterday.iter_mut().flatten());
+    for (i, s) in all.enumerate() {
+        s.session_id.replace_range(..2, &format!("{i:02}"));
+    }
+    days
+}
+
+/// One of [`SCREENS`] as a view.
+pub fn view(screen: &str, cfg: &Config) -> View {
+    let snap = snapshot(screen);
+    let interaction = Interaction {
+        days: (screen == "sessions").then(|| days(false)),
+        ..Interaction::default()
+    };
+    View::with(&snap, &interaction, snap.now, None, cfg)
 }
 
 /// The live sessions of the screens, in display order.
@@ -205,20 +255,19 @@ pub fn snapshot(screen: &str) -> ActivitySnapshot {
     };
     let mut live = sessions(now);
     let mut keep = |titles: &[&str]| live.retain(|s| titles.iter().any(|t| s.title.contains(t)));
-    let mut recent = recent();
+    let mut recent = Vec::new();
     // percent used and minutes to the reset of the 5-hour window, percent of the week
     let (mut five_hours, mut week) = ((42.0, 130.0), 63.0);
     let mut dormant = 0;
     match screen {
         "permission" => {
             keep(&["upload", "settings", "integration", "build"]);
-            recent.truncate(2);
         }
         "attention" => {
             keep(&["upload", "invoice", "cache", "login", "settings", "integ"]);
             (five_hours, week) = ((71.0, 130.0), 85.0);
         }
-        "calm" => {
+        "calm" | "sessions" => {
             keep(&["release", "settings"]);
             five_hours = (18.0, 245.0);
             dormant = 2;
@@ -237,23 +286,18 @@ pub fn snapshot(screen: &str) -> ActivitySnapshot {
             let (title, used) = ("Compare the parsers", (15_000, 0.12, 0, 0));
             let state = SessionState::Idle;
             live.push(session(now, state, title, "report-tool", HAIKU, 25.0, used));
-            recent.clear();
             (five_hours, week) = ((88.0, 35.0), 85.0);
             dormant = 2;
         }
         "empty" => {
             live.clear();
-            recent.insert(
-                0,
-                finished(
-                    "Fix flaky date parsing",
-                    "report-tool",
-                    now - 3.0 * MIN,
-                    22.0,
-                    0.90,
-                ),
-            );
-            recent.truncate(5);
+            recent = vec![finished(
+                "Fix flaky date parsing",
+                "report-tool",
+                now - 3.0 * MIN,
+                22.0,
+                0.90,
+            )];
         }
         "idle" => {
             live.clear();

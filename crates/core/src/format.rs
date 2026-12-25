@@ -56,6 +56,16 @@ pub fn removed(lines: u64) -> String {
     format!("{MINUS}{}", compact(lines))
 }
 
+/// The shell command that continues a session in the directory where Claude Code finds it.
+pub fn resume_command(dir: Option<&str>, session_id: &str) -> String {
+    let quote = |s| shlex::try_quote(s).ok();
+    let id = quote(session_id).unwrap_or_default();
+    match dir.and_then(quote) {
+        Some(dir) => format!("cd {dir} && claude --resume {id}"),
+        None => format!("claude --resume {id}"),
+    }
+}
+
 /// `1 session`, `9 sessions`.
 pub fn count(n: u64, noun: &str) -> String {
     format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
@@ -127,6 +137,19 @@ pub fn model(id: &str) -> (Family, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn resume_command_quotes_the_directory() {
+        let words = |dir| shlex::split(&resume_command(Some(dir), "7f3c")).unwrap();
+        for dir in ["/home/u/shop", "/home/u/my shop", "/home/u/it's $HOME"] {
+            assert_eq!(words(dir), ["cd", dir, "&&", "claude", "--resume", "7f3c"]);
+        }
+        assert_eq!(
+            resume_command(Some("/home/u/shop"), "7f3c"),
+            "cd /home/u/shop && claude --resume 7f3c"
+        );
+        assert_eq!(resume_command(None, "7f3c"), "claude --resume 7f3c");
+    }
 
     #[test]
     fn durations() {

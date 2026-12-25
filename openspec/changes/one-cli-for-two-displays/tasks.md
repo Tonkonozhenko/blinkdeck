@@ -16,7 +16,7 @@
 ## 3. On the target PC
 
 - [x] 3.1 Hook run under 5 ms in the release build (median 1.1 ms)
-- [ ] 3.2 Move the settings, replace both services, run `install-hooks`, uninstall the old programs
+- [x] 3.2 Move the settings, replace both services, run `install-hooks`, uninstall the old programs
 - [ ] 3.3 Both displays show the same sessions; a permission prompt makes both blink
 - [ ] 3.4 A session idle past `dormant_after` becomes the "+N dormant" line on the USB screen (left open by
       `dormant-sessions-and-close`, task 4.3)

@@ -1,7 +1,7 @@
 # claude-ultrawide
 
-Shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480 monitor. In development: tracking, the command
-line and the Claude Code hooks work. The screens can be drawn into image files, but not yet on the monitor.
+Shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480 monitor. Made for KDE Plasma
+on Wayland; other compositors need the layer-shell protocol.
 
 ![One of six sessions needs permission, two wait for an answer](crates/app/tests/golden/attention.png)
 
@@ -32,6 +32,8 @@ claude-ultrawide status              # live sessions (pid, project, state, title
 claude-ultrawide status --json       # the whole activity model
 claude-ultrawide close <target>      # end one session; target = pid, session id prefix (4+ characters) or project name
 claude-ultrawide close --dormant     # end all dormant sessions
+claude-ultrawide run                 # show the dashboard until stopped
+claude-ultrawide run --simulate out.png  # the same, drawn into a PNG file instead of on the monitor
 claude-ultrawide render --demo -o out/   # draw the reference screens from sample data into PNG files
 claude-ultrawide install-hooks       # connect to Claude Code, see below
 claude-ultrawide uninstall-hooks
@@ -44,7 +46,7 @@ or needs permission is only closed with `--force`.
 A session is dormant when it has been waiting for you or idle for longer than `dormant_after`. IDEs often leave such
 sessions running after you close their tab.
 
-`render` needs no monitor or desktop, but a GPU or a software Vulkan driver (`mesa-vulkan-drivers` on Ubuntu).
+`render` and `run --simulate` need no monitor or desktop, but a GPU or a software Vulkan driver (`mesa-vulkan-drivers` on Ubuntu).
 
 ## Connecting to Claude Code
 
@@ -78,10 +80,33 @@ outer one:
 claude-turzx statusline --wrap 'claude-ultrawide statusline --wrap ccstatusline'
 ```
 
+## Starting at login
+
+```sh
+cargo install --locked --path crates/app
+install -Dm644 contrib/claude-ultrawide.service ~/.config/systemd/user/claude-ultrawide.service
+systemctl --user daemon-reload
+systemctl --user enable --now claude-ultrawide
+```
+
+The log is in `journalctl --user -u claude-ultrawide`. After an update, run the first command again and then
+`systemctl --user restart claude-ultrawide`.
+
+The dashboard finds the monitor by its model name, or else by its size of 1920x480 after scaling and rotation. Set `output`
+if that picks the wrong one; the log lists the names if none matches. It comes back by itself after the monitor was
+unplugged, the desktop restarted or the computer slept.
+
+Good to know:
+
+- It covers its monitor completely. Windows that open there are hidden behind it; stop the service to reach them:
+  `systemctl --user stop claude-ultrawide`. It never takes the keyboard focus, and clicks go through it.
+- When the desktop's power saving turns the screens off, this monitor goes dark too, and you will not see it blink. The
+  dashboard does not prevent that, because it would also keep your main monitor on.
+
 ## Configuration
 
 `~/.config/claude-ultrawide/config.toml`, or another file with `--config FILE`. Every key is optional; these are the
-defaults. `output` and the blinking keys have no effect until the dashboard runs on the monitor.
+defaults. A running dashboard reads the file only when it starts.
 
 ```toml
 # output = "HDMI-A-1"         # monitor to use; default: found by its model, else by its size

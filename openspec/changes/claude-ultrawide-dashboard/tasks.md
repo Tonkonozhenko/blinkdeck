@@ -1,4 +1,4 @@
-# Tasks
+wi# Tasks
 
 ## 1. Framework investigation
 
@@ -68,11 +68,11 @@ The logic of 4.1 to 4.3 goes to `crates/activity`, with program name and state d
 - [ ] 6.1 Show the dashboard as an overlay surface on the matched output (decision 7), without focus or input; verify that
       typing in a window on the main monitor continues while it starts, that a wrong `output` name logs the outputs, and
       that text is intact after suspending and resuming the PC
-- [ ] 6.2 Add the main loop: wake on hook events, update once per second, blink at 1 Hz, redraw after resume; add
+- [x] 6.2 Add the main loop: wake on hook events, update once per second, blink at 1 Hz, redraw after resume; add
       `run --simulate`; verify with a test that a new event changes the simulated PNG within 200 ms
 - [ ] 6.3 Handle output removal and compositor loss with retries; verify by unplugging the monitor for 30 seconds, and by
       starting the program before a nested `kwin_wayland`
-- [ ] 6.4 Exit cleanly on SIGTERM; verify the desktop is visible again and the process ends within 5 seconds
+- [x] 6.4 Exit cleanly on SIGTERM; verify the desktop is visible again and the process ends within 5 seconds
 - [ ] 6.5 Add `contrib/claude-ultrawide.service` and its install steps to `README.md`, with the display power-saving and
       hidden-window notes from design.md; verify the dashboard appears after logging out and in
 

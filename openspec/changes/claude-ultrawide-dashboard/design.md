@@ -53,7 +53,7 @@ leak into the logic.
 On 2026-12-25 the user replaced the earlier decision (an independent copy) by a crate that `claude-turzx` can use later, so
 that format changes in Claude Code are fixed once. The code comes from `claude-turzx` commit `7f807dd`, with its tests:
 `claude/*`, `tracker`, `model`, `close`, `blink`, `hook`, `statusline` and `hooks_install` go to `crates/activity`;
-`config`, `paths` and `render/format` to `crates/core`; `input/*` and `power/*` to `crates/app`. Leave out the macOS
+`config`, `paths` and `render/format` to `crates/core`; `input/*` to `crates/app`. Leave out the macOS
 backend, serial code and renderer. The commit is recorded in `NOTICE`.
 
 For `claude-turzx` the crate keeps its module and type names, supports Rust 1.100, and sends its messages to the `log`
@@ -61,7 +61,8 @@ crate when there is no `tracing` subscriber. Moving `claude-turzx` over is a sep
 
 Changes to the copied code:
 - model mismatch carries the selected model as well as the served one
-- `power` only reports resume; the panel needs no switching off, because the HDMI signal stops in sleep
+- `power/*` is not copied: GPUI reports resume from the same source (logind), and the panel needs no switching off, because
+  the HDMI signal stops in sleep
 - `port` and `flip` settings go, `output` comes; `panel_saturation` becomes `saturation` (default 1.0) and is applied to
   the picture
 - the hook rotates the event log, not the dashboard at its start: the log is also bounded while no dashboard runs, and the
@@ -117,6 +118,9 @@ input region. The output is matched by configured name, else EDID model, else lo
 "any output". GPUI does not expose the model, so it is read from `wl_output` and mapped to the GPUI display by output
 name. A fullscreen window was rejected: it takes focus, appears in the task switcher and can be moved.
 
+GPUI's event loop ends when the compositor goes away. The program then replaces itself with a new process image (`exec`),
+which is simpler and safer than cleaning up GPU and Wayland objects of a dead connection. The event log restores the state.
+
 ### 8. Status line wrapper goes inside the claude-turzx wrapper
 `claude-turzx uninstall-hooks` only recognises its own wrapper when it is outermost. If ours were outside, it could not
 remove itself, and the status line would break once its binary is gone. So `install-hooks` looks through a
@@ -152,8 +156,8 @@ on this PC services have started before the Wayland socket existed.
   for now and documented in the README. An idle inhibitor would also keep the main monitor on.
 - [Windows opened on the Waveshare output are hidden behind the dashboard] → Accepted: the user wants it to own the
   screen. README tells how to stop the service.
-- [GPUI shows garbled text after sleep on NVIDIA, upstream issue #115] → Tested in 6.1; reopening the window after resume
-  is the first workaround to try.
+- [GPUI shows garbled text after sleep on NVIDIA, upstream issue #115] → The window is reopened after resume, which
+  gives it new textures. Whether that suffices is tested in 6.1.
 - [Off-screen images differ between GPUs] → Golden images are always rendered with software Vulkan.
 - [`render --demo` and `run --simulate` depend on GPUI's feature `test-support`] → Checked on 2026-12-25 and fit for the
   release binary: GPUI keeps test behaviour behind run-time checks for its test dispatcher, and says in its source that

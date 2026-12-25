@@ -3,9 +3,8 @@
 Planned Rust app (`claude-ultrawide`) that shows Claude Code session activity fullscreen on a Waveshare 8.8" 1920x480
 HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB screen) and runs next to it.
 
-- Status on 2026-12-25: task groups 1 to 5 exist: tracking, configuration, hooks, status line wrapper, and all screens, but
-  only drawn into files (`render --demo`). The window on the monitor (`run`) does not. Anything marked "planned" below does
-  not exist; update this file when it does.
+- Status on 2026-12-25: task groups 1 to 6 are implemented. See `tasks.md` for the checks on the real monitor that are
+  still open.
 - The plan is in `openspec/changes/claude-ultrawide-dashboard/`: `proposal.md`, `design.md` (decisions and reasons),
   `specs/`, `tasks.md`.
 - Reference implementation: `../claude-turzx`, commit `7f807dd`. The tracking code comes from that commit
@@ -31,8 +30,8 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
     them in), Rust 1.100, and module names as in `claude-turzx`, which can then re-export them.
   - `crates/core` (`claude-ultrawide-core`): config, default paths, `View` (what is on the screen, all
     layout rules and texts), sample data for `render --demo`.
-  - `crates/app` (`claude-ultrawide`): binary and CLI, UI, off-screen drawing, input idle time; planned: the
-    window.
+  - `crates/app` (`claude-ultrawide`): binary and CLI, UI, off-screen drawing, input idle time, `engine`
+    (thread that turns activity into views), `outputs` (choice of the monitor), `monitor` (the window).
 - `paths.rs` is hand-written on purpose: `directories` would add three crates for two XDG lookups and does not cover
   `~/.claude` or `~/` in config values.
 - `Tracker` deletes `models/<session>.json` next to `limits_file` when a session ends, so `limits_file` must never point
@@ -49,8 +48,8 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
     scale 1. No touch device was found.
   - KWin reports no DDC/CI (`detectedDdcCi: false`), so the PC cannot control the backlight. Brightness is to be a
     factor on the drawn picture. Don't use KWin's per-output brightness: it changes the user's saved display settings.
-  - KDE Plasma / KWin 6.6.7 on Wayland offers `zwlr_layer_shell_v1` and `ext_idle_notifier_v1`. The plan is a layer-shell
-    overlay surface without focus or input, not a fullscreen window (`design.md` decision 7).
+  - KDE Plasma / KWin 6.6.7 on Wayland offers `zwlr_layer_shell_v1` and `ext_idle_notifier_v1`. The window is a
+    layer-shell overlay surface without focus or input, not a fullscreen window (`design.md` decision 7).
 - Claude Code internals are undocumented; parse them tolerantly as `serde_json::Value` and skip what doesn't parse.
   Checked on 2026-12-25 against transcripts of CLI 2.1.355 to 2.1.358, unless noted:
   - `~/.claude/sessions/<pid>.json`: `status` is busy/idle/waiting (`waiting` = a prompt is open; only `busy` seen
@@ -112,12 +111,19 @@ HDMI monitor. It has the same features as `claude-turzx` (a TURZX 3.5" USB scree
   Wayland `ext-idle-notify-v1` (verified on KWin in `claude-turzx`).
 - At boot systemd can start a user service before `WAYLAND_DISPLAY` reaches the user environment. The idle backend in
   `claude-turzx` therefore also scans `$XDG_RUNTIME_DIR` for `wayland-*` sockets and retries every 30 s instead of
-  checking the variable once. Our window needs a retry too.
+  checking the variable once. `monitor::wait_for_compositor` uses the same search.
 - Boot on this PC: the RTC holds local time (dual boot), so NTP moves the wall clock back an hour shortly after user
   services start. Run the app's own timers (retries, registry poll) on a monotonic clock, never on wall time; seen in
   `claude-turzx` on 2026-12-14, when a wall-clock retry stalled for an hour.
-- zbus 6 has no blocking API: the resume watcher to be copied from `claude-turzx` drives the async API with
-  `zbus::block_on` and must never block inside that future.
+- GPUI 0.3.0 on Wayland, from its source and tests in a nested KWin on 2026-12-25:
+  - When the compositor goes away, `Application::run` just returns. `monitor::run` then replaces the process by itself with
+    `exec`, which drops everything bound to the old connection. The process id stays, so systemd sees no restart.
+  - `open_window` with the id of a vanished display lets the compositor choose any output. `Monitor::look` checks for it.
+  - A display's size ignores rotation, and its `uuid` is a v5 UUID of the output name; `outputs` relies on the latter.
+  - It reports waking from sleep through logind (`on_system_wake`), so no resume watcher was copied from `claude-turzx`.
+- To test the window without touching the real desktop, run `kwin_wayland --virtual --width 1920 --height 480` in
+  `dbus-run-session` with its own `XDG_RUNTIME_DIR` and `XDG_CONFIG_HOME`. Without the latter it may change the saved
+  display settings. `kscreen-doctor output.Virtual-1.disable` in there acts like unplugging.
 - IDE hosts leave `claude` running after the user is done with it, so the registry shows it as live and idle. That is why
   dormant sessions and the `close` command are part of the plan. Seen in `claude-turzx` on 2026-12-15:
   - PyCharm/GoLand Air runs the agent under `air-session host --keep-awake`, a child of `systemd --user` and not of the

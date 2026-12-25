@@ -1,14 +1,19 @@
-//! The `status`, `close`, `render`, `install-hooks` and `uninstall-hooks` commands.
+//! The `run`, `status`, `close`, `render`, `install-hooks` and `uninstall-hooks` commands.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use claude_activity::claude::events::EventTail;
 use claude_activity::claude::registry::read_registry;
 use claude_activity::close;
 use claude_activity::hooks_install::{self, Program};
 use claude_activity::model::{ActivitySnapshot, Session};
-use claude_activity::tracker::{Tracker, wall_clock};
+use claude_activity::tracker::wall_clock;
+use claude_ultrawide::engine::{self, Engine};
+use claude_ultrawide::input::InputActivity;
+use claude_ultrawide::monitor;
 use claude_ultrawide::offscreen::Offscreen;
 use claude_ultrawide_core::config::Config;
 use claude_ultrawide_core::demo;
@@ -26,16 +31,7 @@ type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
 /// One snapshot of the current activity, from the same files the dashboard reads.
 fn snapshot(cfg: &Config, now: f64) -> ActivitySnapshot {
-    let mut tracker = Tracker::new(
-        cfg.sessions_dir(),
-        cfg.projects_dir(),
-        Box::new(read_registry),
-    )
-    .with_limits(&cfg.limits_file)
-    .with_models(cfg.models_dir());
-    tracker.idle_threshold = cfg.session_idle_threshold;
-    tracker.dormant_after = cfg.dormant_after;
-    tracker.recent_max = cfg.recent_max;
+    let mut tracker = engine::tracker(cfg);
     tracker.apply_events(&EventTail::new(&cfg.events_file, true).read());
     tracker.snapshot(now)
 }
@@ -185,5 +181,35 @@ pub fn render_demo(cfg: &Config, out: &Path) -> Result {
         offscreen.save_png(&path)?;
         println!("{}", path.display());
     }
+    Ok(())
+}
+
+/// Show the dashboard on the monitor, or keep drawing it into the file `simulate`, until SIGTERM or
+/// SIGINT.
+pub fn run(cfg: &Config, simulate: Option<&Path>) -> Result {
+    let stop = Arc::new(AtomicBool::new(false));
+    for signal in [libc::SIGTERM, libc::SIGINT] {
+        signal_hook::flag::register(signal, stop.clone())?;
+    }
+    let Some(file) = simulate else {
+        return Ok(monitor::run(cfg, &stop)?);
+    };
+    let input = InputActivity::new(Arc::new(wall_clock));
+    input.start();
+    // replace the file at once, so that nobody reads half of it
+    let new = file.with_extension("new.png");
+    let mut offscreen: Option<Offscreen> = None;
+    Engine::new(cfg.clone(), input).run(&stop, |view| {
+        let offscreen = match &mut offscreen {
+            Some(o) => {
+                o.show(view)?;
+                o
+            }
+            none => none.insert(Offscreen::new(view)?),
+        };
+        offscreen.save_png(&new)?;
+        std::fs::rename(&new, file)?;
+        anyhow::Ok(())
+    })?;
     Ok(())
 }

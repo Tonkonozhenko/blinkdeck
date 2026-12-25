@@ -37,6 +37,7 @@ impl Render for DashboardUi {
         });
         let root = div()
             .relative()
+            .flex_none()
             .w(px(WIDTH))
             .h(px(HEIGHT))
             .overflow_hidden()
@@ -69,7 +70,14 @@ impl Render for DashboardUi {
                 .border(px(theme::FRAME_WIDTH))
                 .border_color(paint.color(theme::frame(state)))
         });
-        root.children(frame)
+        // a configured output can have another size
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(paint.color(theme::BACKGROUND))
+            .child(root.children(frame))
     }
 }
 

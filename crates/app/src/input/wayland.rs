@@ -63,12 +63,12 @@ pub fn socket_candidates(display: Option<OsString>, runtime_dir: Option<&Path>) 
 }
 
 /// Connect to the first candidate socket that accepts.
-fn connect() -> Result<Connection, String> {
+pub fn connect() -> Result<(PathBuf, Connection), String> {
     let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from);
     let candidates = socket_candidates(std::env::var_os("WAYLAND_DISPLAY"), runtime_dir.as_deref());
     for path in &candidates {
         match UnixStream::connect(path).map(Connection::from_socket) {
-            Ok(Ok(conn)) => return Ok(conn),
+            Ok(Ok(conn)) => return Ok((path.clone(), conn)),
             Ok(Err(e)) => tracing::debug!("{}: {e}", path.display()),
             Err(e) => tracing::debug!("{}: {e}", path.display()),
         }
@@ -141,7 +141,7 @@ impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, ()> for State {
 
 /// Feed `activity` until `stop` is set or the connection fails.
 pub fn run(activity: &InputActivity, stop: &AtomicBool) -> Result<(), String> {
-    let conn = connect().inspect_err(|e| {
+    let (_, conn) = connect().inspect_err(|e| {
         if !REPORTED_MISSING.swap(true, Ordering::Relaxed) {
             tracing::info!("{e} yet; attention blinking will not stop on typing until one appears");
         }

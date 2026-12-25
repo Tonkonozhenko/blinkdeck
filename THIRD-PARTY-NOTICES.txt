@@ -5412,6 +5412,7 @@ Used by:
 - scoped-tls 1.0.1
 - scopeguard 1.2.0
 - signal-hook-registry 1.4.9
+- signal-hook 0.4.6
 - simplecss 0.2.2
 - smallvec 1.16.7
 - smol 2.0.2

@@ -14,6 +14,7 @@ claude-activity = { path = "crates/activity" }
 claude-ultrawide-core = { path = "crates/core" }
 
 anyhow = "1.0.104"
+async-channel = "2.5.0"
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std", "serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
 gpui = { version = "=0.3.0", default-features = false, features = ["wayland", "test-support"] }
@@ -24,13 +25,15 @@ log = "0.4.35"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 shlex = "2.0.1"
+signal-hook = "0.4.6"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 toml = "1.2.3"
 tracing = "0.1.45"
 tracing-subscriber = "0.3.24"
+uuid = { version = "1.30.0", features = ["v5"] }
 wayland-client = "0.31.15"
-wayland-protocols = { version = "0.32.13", features = ["client", "staging"] }
+wayland-protocols = { version = "0.32.13", features = ["client", "staging", "unstable"] }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
@@ -45,6 +48,20 @@ split-debuginfo = "unpacked"
 
 [profile.dev.package."*"]
 debug = false
+
+# `run --simulate` has to write a PNG file within the 200 ms for a hook event, also in tests
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.gpui_renderer_wgpu]
+opt-level = 3
 
 [profile.release]
 lto = "thin"

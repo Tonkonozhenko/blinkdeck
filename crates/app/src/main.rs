@@ -25,6 +25,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Show the dashboard on the monitor until stopped.
+    Run {
+        /// Keep drawing into this PNG file instead of on the monitor.
+        #[arg(long, value_name = "FILE")]
+        simulate: Option<PathBuf>,
+    },
     /// Print the current sessions and today's totals.
     Status {
         /// Print the whole activity model as JSON.
@@ -101,7 +107,10 @@ fn main() -> ExitCode {
     };
     // GPUI warns that drawing off-screen uses a fake HTTP client; nothing here uses HTTP
     let filter = Targets::new()
-        .with_default(level)
+        .with_default(LevelFilter::INFO)
+        .with_target("claude_activity", level)
+        .with_target("claude_ultrawide", level)
+        .with_target("claude_ultrawide_core", level)
         .with_target("http_client", LevelFilter::ERROR);
     tracing_subscriber::registry()
         .with(tracing_subscriber::fmt::layer().with_writer(std::io::stderr))
@@ -121,6 +130,7 @@ fn main() -> ExitCode {
         }
     };
     let res = match cli.cmd {
+        Cmd::Run { simulate } => commands::run(&cfg, simulate.as_deref()),
         Cmd::Status { json } => commands::status(&cfg, json),
         Cmd::Close {
             target,

@@ -19,12 +19,12 @@ section() {
     } >> "$out.tmp"
 }
 
-fonts=crates/claude-turzx/assets/fonts
+fonts=crates/display-turzx/assets/fonts
 for f in "$fonts"/*-OFL.txt; do
     family=$(basename "$f" -OFL.txt)
     section "SIL Open Font License 1.1: $family font" "$f" "$fonts/$family"-*.ttf
 done
-assets=crates/ultrawide/assets
+assets=crates/display-ultrawide/assets
 section "SIL Open Font License 1.1: Sofia Sans font" "$assets/fonts/OFL.txt" "$assets"/fonts/*.ttf
 section "ISC and MIT Licences: Lucide icons" "$assets/icons/LICENSE" "$assets"/icons/*.svg
 mv "$out.tmp" "$out"

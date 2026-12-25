@@ -9,7 +9,7 @@
 ![Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)
 ![Local only](https://img.shields.io/badge/telemetry-none-brightgreen)
 
-<img src="crates/ultrawide/tests/golden/attention.png" width="848" alt="Monitor: one of six sessions needs permission, two wait for an answer">
+<img src="crates/display-ultrawide/tests/golden/attention.png" width="848" alt="Monitor: one of six sessions needs permission, two wait for an answer">
 
 <img src="docs/screenshots/attention.png" width="420" alt="USB screen: a permission prompt, a finished turn and a working session">
 <img src="docs/screenshots/many.png" width="420" alt="USB screen: compact list of six sessions; the first shows the Remote Control icon">
@@ -225,7 +225,7 @@ cargo uninstall claude-external-display   # last, or the status line stops worki
 cargo install --locked cargo-deny@0.22.3 cargo-about@0.9.3   # needed by the pre-commit hooks, together with jq
 uvx pre-commit@4.7.0 run --all-files   # fmt, clippy, licence allowlist, notices, crate graph
 cargo test --workspace --locked        # the monitor's image tests need mesa-vulkan-drivers
-UPDATE_GOLDEN=1 cargo test --locked -p claude-turzx -p claude-ultrawide --test render   # after intended visual changes
+UPDATE_GOLDEN=1 cargo test --locked -p display-turzx -p display-ultrawide --test render   # after intended visual changes
 scripts/notices.sh                     # regenerate THIRD-PARTY-NOTICES.txt after dependency changes
 cargo run -p turzx --example smoke -- [/dev/turzx] [--flip]   # hardware check: colours + brightness pulse
 cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick the saturation: swatches per factor
@@ -235,12 +235,12 @@ cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick the saturat
 | --- | --- | --- |
 | `claude-external-display` | `crates/cli` | the program: commands |
 | `claude-activity` | `crates/activity` | tracks sessions; hook, status line, closing sessions, blinking. Knows nothing of the displays |
-| `claude-display-config` | `crates/config` | configuration and default paths |
-| `input-idle` | `crates/input` | when keyboard or mouse were last used |
-| `claude-turzx` | `crates/claude-turzx` | draws for the USB screen and keeps it up to date |
+| `display-config` | `crates/display-config` | configuration and default paths |
+| `input-idle` | `crates/input-idle` | when keyboard or mouse were last used |
+| `display-turzx` | `crates/display-turzx` | draws for the USB screen and keeps it up to date |
 | `turzx` | `crates/turzx` | generic library for the USB screen: serial driver, canvas, text, dirty rects |
-| `claude-ultrawide` | `crates/ultrawide` | the monitor's window and user interface (GPUI) |
-| `claude-ultrawide-core` | `crates/ultrawide-core` | the monitor's layout and texts, without any UI |
+| `display-ultrawide` | `crates/display-ultrawide` | the monitor's window and user interface (GPUI) |
+| `display-ultrawide-core` | `crates/display-ultrawide-core` | the monitor's layout and texts, without any UI |
 
 `scripts/check-crate-graph.sh` enforces who may depend on whom. Design reference of the USB screen:
 [Figma](https://www.figma.com/design/2qQldwLmhxtjOeRBpfvB2X).
@@ -254,7 +254,7 @@ products (turzx.com), or by any of its parents, subsidiaries, affiliates or dist
 "TURZX" is a trademark of Huizhou Turing Intelligent Display Technology Co., Ltd. "Turing", "Turing Smart Screen",
 "UsbMonitor" and other product names used here may be trademarks of their respective owners. They are used only to
 describe the hardware this software works with (nominative use), and their use implies no affiliation or
-endorsement. The names `turzx` and `claude-turzx` in the code refer to the compatible device and are not a claim to any
+endorsement. The names `turzx` and `display-turzx` in the code refer to the compatible device and are not a claim to any
 trademark.
 
 Likewise, this project is not affiliated with, endorsed, sponsored or approved by Anthropic, PBC or any of its

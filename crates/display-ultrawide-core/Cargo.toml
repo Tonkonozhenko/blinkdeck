@@ -1,0 +1,18 @@
+[package]
+name = "display-ultrawide-core"
+description = "Layout and texts of the 1920x480 dashboard, without any UI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+chrono.workspace = true
+claude-activity.workspace = true
+display-config.workspace = true
+shlex.workspace = true
+
+[lints]
+workspace = true

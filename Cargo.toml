@@ -12,11 +12,11 @@ repository = "https://github.com/Tonkonozhenko/claude-external-display"
 
 [workspace.dependencies]
 claude-activity = { path = "crates/activity" }
-claude-display-config = { path = "crates/config" }
-claude-turzx = { path = "crates/claude-turzx" }
-claude-ultrawide = { path = "crates/ultrawide" }
-claude-ultrawide-core = { path = "crates/ultrawide-core" }
-input-idle = { path = "crates/input" }
+display-config = { path = "crates/display-config" }
+display-turzx = { path = "crates/display-turzx" }
+display-ultrawide = { path = "crates/display-ultrawide" }
+display-ultrawide-core = { path = "crates/display-ultrawide-core" }
+input-idle = { path = "crates/input-idle" }
 turzx = { path = "crates/turzx" }
 
 ab_glyph = "0.2.33"

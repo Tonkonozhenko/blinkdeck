@@ -8,8 +8,8 @@
 
 ## 2. Program
 
-- [x] 2.1 `claude-turzx` uses `claude-activity`; its golden images are unchanged
-- [x] 2.2 Shared crates `claude-display-config` and `input-idle`; unit tests for the tables and for old layouts
+- [x] 2.1 `display-turzx` uses `claude-activity`; its golden images are unchanged
+- [x] 2.2 Shared crates `display-config` and `input-idle`; unit tests for the tables and for old layouts
 - [x] 2.3 `claude-external-display` with the display as argument; subprocess tests for `render` with both
 - [x] 2.4 `install-hooks` leaves one hook per event when both former programs were installed; unit and subprocess test
 

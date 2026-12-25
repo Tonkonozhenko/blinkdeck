@@ -12,9 +12,9 @@ Both programs were written by the same author under Apache-2.0. `claude-ultrawid
    compositor goes away, and it depends on GPU drivers; neither may take the USB screen along.
 2. **Shared state.** Both processes read the same event log and limits. Only the hook writes and rotates the log. Each tracker
    deletes `models/<session>.json` of sessions that end; both see the same sessions, so it does not matter which is first.
-3. **Displays stay libraries of their own.** `claude-turzx` (tiny canvas, serial link) and `claude-ultrawide` (GPUI) share no
+3. **Displays stay libraries of their own.** `display-turzx` (tiny canvas, serial link) and `display-ultrawide` (GPUI) share no
    drawing code: size, density and latency limits have nothing in common. Shared are `claude-activity`,
-   `claude-display-config` and `input-idle`, which has the Wayland backend of both and the macOS one of `claude-turzx`.
+   `display-config` and `input-idle`, which has the Wayland backend of both and the macOS one of `claude-turzx`.
 4. **Settings by table.** Brightness and saturation have different defaults and meanings per display (backlight or picture).
    Everything about sessions is shared. Keys of the old files at the top level are an error, because a warning in the journal
    would go unnoticed.

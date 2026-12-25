@@ -10,15 +10,15 @@ errors=$(printf "%s" "$metadata" | jq -r '
   { "claude-activity": [],
     "input-idle": [],
     "turzx": [],
-    "claude-display-config": ["claude-activity"],
-    "claude-turzx": ["claude-activity", "claude-display-config", "input-idle", "turzx"],
-    "claude-ultrawide-core": ["claude-activity", "claude-display-config"],
-    "claude-ultrawide": ["claude-activity", "claude-display-config", "claude-ultrawide-core", "input-idle"],
-    "claude-external-display": ["claude-activity", "claude-display-config", "claude-turzx",
-      "claude-ultrawide", "claude-ultrawide-core"] } as $allowed
+    "display-config": ["claude-activity"],
+    "display-turzx": ["claude-activity", "display-config", "input-idle", "turzx"],
+    "display-ultrawide-core": ["claude-activity", "display-config"],
+    "display-ultrawide": ["claude-activity", "display-config", "display-ultrawide-core", "input-idle"],
+    "claude-external-display": ["claude-activity", "display-config", "display-turzx",
+      "display-ultrawide", "display-ultrawide-core"] } as $allowed
   # UI and windowing crates, by name prefix -> crates that may use them
-  | { "gpui": ["claude-ultrawide"],
-      "wayland": ["claude-ultrawide", "input-idle"],
+  | { "gpui": ["display-ultrawide"],
+      "wayland": ["display-ultrawide", "input-idle"],
       "smithay": [], "winit": [], "wgpu": [] } as $ui
   # turzx: allowed normal (non-dev) external dependencies
   | ["ab_glyph", "log", "png", "rustybuzz", "serialport", "thiserror", "tiny-skia"] as $turzx_ext

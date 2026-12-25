@@ -1,0 +1,28 @@
+[package]
+name = "display-turzx"
+description = "Claude Code session activity on a TURZX 3.5\" USB screen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[dependencies]
+claude-activity.workspace = true
+display-config.workspace = true
+input-idle.workspace = true
+turzx.workspace = true
+chrono.workspace = true
+signal-hook.workspace = true
+tracing.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

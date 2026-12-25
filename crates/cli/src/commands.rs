@@ -8,8 +8,8 @@ use claude_activity::close;
 use claude_activity::hooks_install::{self, Program};
 use claude_activity::model::Session;
 use claude_activity::tracker::wall_clock;
-use claude_display_config::Config;
-use claude_ultrawide_core::format;
+use display_config::Config;
+use display_ultrawide_core::format;
 
 pub const PROGRAM: Program = Program {
     name: "claude-external-display",

@@ -213,7 +213,7 @@ mod tests {
         // Any TTF works; the app's Inter is the realistic case.
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../claude-turzx/assets/fonts/Inter-Regular.ttf"
+            "/../display-turzx/assets/fonts/Inter-Regular.ttf"
         );
         Font::from_bytes(std::fs::read(path).unwrap()).unwrap()
     }

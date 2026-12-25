@@ -962,26 +962,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "claude-display-config"
-version = "0.3.0"
-dependencies = [
- "claude-activity",
- "tempfile",
- "thiserror 2.0.24",
- "toml 1.2.3+spec-1.1.0",
- "tracing",
-]
-
-[[package]]
 name = "claude-external-display"
 version = "0.3.0"
 dependencies = [
  "clap",
  "claude-activity",
- "claude-display-config",
- "claude-turzx",
- "claude-ultrawide",
- "claude-ultrawide-core",
+ "display-config",
+ "display-turzx",
+ "display-ultrawide",
+ "display-ultrawide-core",
  "image",
  "libc",
  "log",
@@ -990,55 +979,6 @@ dependencies = [
  "tempfile",
  "tracing",
  "tracing-subscriber",
-]
-
-[[package]]
-name = "claude-turzx"
-version = "0.3.0"
-dependencies = [
- "chrono",
- "claude-activity",
- "claude-display-config",
- "input-idle",
- "serde_json",
- "signal-hook",
- "tempfile",
- "tracing",
- "turzx",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "claude-ultrawide"
-version = "0.3.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "claude-activity",
- "claude-display-config",
- "claude-ultrawide-core",
- "gpui",
- "gpui_platform",
- "image",
- "input-idle",
- "libc",
- "serde_json",
- "signal-hook",
- "tempfile",
- "tracing",
- "uuid",
- "wayland-client",
- "wayland-protocols",
-]
-
-[[package]]
-name = "claude-ultrawide-core"
-version = "0.3.0"
-dependencies = [
- "chrono",
- "claude-activity",
- "claude-display-config",
- "shlex",
 ]
 
 [[package]]
@@ -1407,6 +1347,66 @@ dependencies = [
  "bitflags 2.13.2",
  "block2 0.6.2",
  "objc2 0.6.5",
+]
+
+[[package]]
+name = "display-config"
+version = "0.3.0"
+dependencies = [
+ "claude-activity",
+ "tempfile",
+ "thiserror 2.0.24",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+]
+
+[[package]]
+name = "display-turzx"
+version = "0.3.0"
+dependencies = [
+ "chrono",
+ "claude-activity",
+ "display-config",
+ "input-idle",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tracing",
+ "turzx",
+ "zbus 6.8.0",
+]
+
+[[package]]
+name = "display-ultrawide"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "claude-activity",
+ "display-config",
+ "display-ultrawide-core",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "input-idle",
+ "libc",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tracing",
+ "uuid",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
+name = "display-ultrawide-core"
+version = "0.3.0"
+dependencies = [
+ "chrono",
+ "claude-activity",
+ "display-config",
+ "shlex",
 ]
 
 [[package]]

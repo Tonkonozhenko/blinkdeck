@@ -29,7 +29,7 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
   - `crates/turzx` is a generic screen library and must not know about Claude; the script has an allowlist for it.
   - `crates/activity` (`claude-activity`) must stay usable by other programs: no program names, default paths or
     configuration; the caller passes them in.
-  - `crates/ultrawide-core` has all layout rules and texts of the monitor (`View`), without UI crates.
+  - `crates/display-ultrawide-core` has all layout rules and texts of the monitor (`View`), without UI crates.
 - The displays are separate processes on purpose: the USB screen has to work without a desktop, and the monitor's process
   replaces itself when the compositor goes away.
 - Both displays, the hook and the status line share the state directory. `Tracker` deletes `models/<session>.json` next to
@@ -50,13 +50,13 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
   seen on the USB screen on 2026-12-14, when a wall-clock retry stalled for an hour. At that point its first open has usually
   just failed with EACCES, because the uaccess ACL arrives only once the session is active.
 - No Claude Code hook fires while typing in the prompt box. "Stop blinking on typing" uses OS input idle time
-  (`crates/input`):
+  (`crates/input-idle`):
   - Wayland `ext-idle-notify-v1`: verified on KWin. At boot systemd can start a user service before `WAYLAND_DISPLAY` reaches
     the user environment, so the backend also scans `$XDG_RUNTIME_DIR` for `wayland-*` sockets and retries every 30 s
     instead of checking the variable once. `monitor::wait_for_compositor` uses the same search.
   - macOS `ioreg HIDIdleTime`: not yet tested on a Mac.
 
-### USB screen (`crates/claude-turzx`, `crates/turzx`)
+### USB screen (`crates/display-turzx`, `crates/turzx`)
 
 - Device:
   - USB `1a86:5722`, serial `USB35INCHIPSV2`, rev-A protocol, 320x480 native, driven in landscape 480x320.
@@ -72,7 +72,7 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
 - Text is shaped with `rustybuzz`, because Inter kerns through GPOS only, and rasterised with `ab_glyph`. Without
   GPOS shaping every string is about 1 % wider and titles truncate one character early.
 - The user is not in `dialout`. Device access comes from `contrib/60-turzx.rules` (uaccess).
-- System sleep (`crates/claude-turzx/src/power/`): USB stays powered in deep suspend on this PC, so without the logind delay lock
+- System sleep (`crates/display-turzx/src/power/`): USB stays powered in deep suspend on this PC, so without the logind delay lock
   the panel stayed lit all night. Measured on 2026-12-11:
   - The screen is off 50 ms after `PrepareForSleep(true)`, about 2 s before the kernel suspends.
   - The CDC link survived the suspend (no re-enumeration), and the daemon reconnected and redrew about 1 s after
@@ -80,12 +80,12 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
   - zbus 6 has no blocking API: the backend drives the async API with `zbus::block_on` and must never block
     inside that future.
 
-### Monitor (`crates/ultrawide`, `crates/ultrawide-core`)
+### Monitor (`crates/display-ultrawide`, `crates/display-ultrawide-core`)
 
 - UI framework: official GPUI, `gpui` and `gpui_platform` pinned to `=0.3.0`, not a fork (chosen 2026-12-25; comparison
   and open checks in `docs/ui-framework.md`). Known risk: garbled text after sleep on NVIDIA (upstream issue #115);
   not seen on 2026-12-25 after one short suspend, with the window reopened on waking (`Event::Wake` in `monitor.rs`).
-- Off-screen drawing (`crates/ultrawide/src/offscreen.rs`) needs GPUI's `test-support` feature, which is therefore on in the
+- Off-screen drawing (`crates/display-ultrawide/src/offscreen.rs`) needs GPUI's `test-support` feature, which is therefore on in the
   release binary. Checked in the source of 0.3.0: test behaviour depends on the test dispatcher at run time. Check again
   when updating GPUI.
 - `main` turns logging off before it returns: NVIDIA's EGL library logs during process exit, when the thread-local data
@@ -191,8 +191,8 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
   `.github/workflows/ci.yml` match the local ones.
 - Licence: Apache-2.0. No GPL/LGPL/AGPL dependencies; `deny.toml` holds the allowlist.
 - The bundled fonts (OFL 1.1) must stay unmodified: no subsetting, no renaming. Sources and versions of fonts and icons are in
-  `NOTICE`; pre-commit skips `crates/ultrawide/assets/`.
-- Golden images: `crates/claude-turzx/tests/golden/` and `crates/ultrawide/tests/golden/` (software Vulkan, package
+  `NOTICE`; pre-commit skips `crates/display-ultrawide/assets/`.
+- Golden images: `crates/display-turzx/tests/golden/` and `crates/display-ultrawide/tests/golden/` (software Vulkan, package
   `mesa-vulkan-drivers`). After an intended change run the `render` tests with `UPDATE_GOLDEN=1` and look at the images;
   `README.md` shows some of them. `Offscreen` can also click, scroll and read the clipboard.
 - Don't use the pixel mascot of the USB screen on the monitor: it is Anthropic artwork.

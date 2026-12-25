@@ -5,7 +5,7 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use claude_activity::{hook, statusline};
-use claude_display_config::{self as config, Config, paths};
+use display_config::{self as config, Config, paths};
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::prelude::*;
 
@@ -37,17 +37,17 @@ type AnyError = Box<dyn std::error::Error>;
 impl Display {
     fn run(self, cfg: &Config, simulate: Option<&Path>) -> Result<(), AnyError> {
         match self {
-            Display::Turzx => Ok(claude_turzx::run(cfg, simulate)?),
+            Display::Turzx => Ok(display_turzx::run(cfg, simulate)?),
             #[cfg(target_os = "linux")]
-            Display::Ultrawide => Ok(claude_ultrawide::run(cfg, simulate)?),
+            Display::Ultrawide => Ok(display_ultrawide::run(cfg, simulate)?),
         }
     }
 
     fn render_demo(self, cfg: &Config, out: &Path) -> Result<(), AnyError> {
         let files = match self {
-            Display::Turzx => claude_turzx::render_demo(cfg, out)?,
+            Display::Turzx => display_turzx::render_demo(cfg, out)?,
             #[cfg(target_os = "linux")]
-            Display::Ultrawide => claude_ultrawide::render_demo(cfg, out)?,
+            Display::Ultrawide => display_ultrawide::render_demo(cfg, out)?,
         };
         for file in files {
             println!("{}", file.display());
@@ -145,8 +145,9 @@ fn main() -> ExitCode {
     // GPUI warns that drawing off-screen uses a fake HTTP client; nothing here uses HTTP
     let filter = Targets::new()
         .with_default(LevelFilter::INFO)
-        // a prefix: all crates called claude-...
+        // prefixes: all crates called claude-... and display-...
         .with_target("claude_", level)
+        .with_target("display_", level)
         .with_target("input_idle", level)
         .with_target("turzx", level)
         .with_target("http_client", LevelFilter::ERROR);

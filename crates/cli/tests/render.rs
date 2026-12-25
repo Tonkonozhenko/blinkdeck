@@ -53,5 +53,5 @@ fn ultrawide_screens_need_no_display_server_and_are_reproducible() {
         })
         .expect("lavapipe is not installed (package mesa-vulkan-drivers)");
     let names = render("ultrawide", (1920, 480), &[("VK_DRIVER_FILES", &lavapipe)]);
-    assert_eq!(names.len(), claude_ultrawide_core::demo::SCREENS.len());
+    assert_eq!(names.len(), display_ultrawide_core::demo::SCREENS.len());
 }

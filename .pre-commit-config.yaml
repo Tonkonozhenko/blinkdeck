@@ -1,5 +1,5 @@
 # generated, and bundled files that must stay as released
-exclude: ^(THIRD-PARTY-NOTICES\.txt$|crates/ultrawide/assets/)
+exclude: ^(THIRD-PARTY-NOTICES\.txt$|crates/display-ultrawide/assets/)
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

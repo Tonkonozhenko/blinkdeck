@@ -10,9 +10,9 @@ repository.workspace = true
 
 [dependencies]
 claude-activity.workspace = true
-claude-display-config.workspace = true
-claude-turzx.workspace = true
-claude-ultrawide-core.workspace = true
+display-config.workspace = true
+display-turzx.workspace = true
+display-ultrawide-core.workspace = true
 clap.workspace = true
 log.workspace = true
 serde_json.workspace = true
@@ -21,7 +21,7 @@ tracing-subscriber.workspace = true
 
 # the monitor needs Wayland
 [target.'cfg(target_os = "linux")'.dependencies]
-claude-ultrawide.workspace = true
+display-ultrawide.workspace = true
 
 [dev-dependencies]
 image.workspace = true

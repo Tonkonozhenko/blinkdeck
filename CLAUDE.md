@@ -27,7 +27,7 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
 - `scripts/check-crate-graph.sh` (a pre-commit hook) enforces who may depend on whom. README.md lists the crates. Limits that
   matter when adding code:
   - `crates/turzx` is a generic screen library and must not know about Claude; the script has an allowlist for it.
-  - `crates/activity` (`claude-activity`) must stay usable by other programs: no program names, default paths or
+  - `crates/claude-activity` must stay usable by other programs: no program names, default paths or
     configuration; the caller passes them in.
   - `crates/display-ultrawide-core` has all layout rules and texts of the monitor (`View`), without UI crates.
 - The displays are separate processes on purpose: the USB screen has to work without a desktop, and the monitor's process
@@ -167,7 +167,7 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
     `spend_limit`, which we ignore. The docs call `model.id` the current model; we take it as the selected one.
   - Claude Code cancels a status line command that still runs at the next update, and shows nothing if it exits non-zero.
 - Plan usage (5h/weekly %) exists only in the status line stdin (`rate_limits`), so the status line has to be wrapped.
-- Prices in `crates/activity/src/claude/pricing.rs` were checked against the platform.claude.com pricing docs on 2026-12-25.
+- Prices in `crates/claude-activity/src/claude/pricing.rs` were checked against the platform.claude.com pricing docs on 2026-12-25.
   Models match by substring, so a new minor version silently gets the price of its major version until it has its own row.
 - IDE hosts leave `claude` running after the user is done with it, so the registry shows it as live and idle. That
   is why dormant sessions and the `close` command exist. Seen 2026-12-15:
@@ -180,7 +180,7 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
 ## Conventions
 
 - After committing a code change, reinstall and restart the running displays:
-  `cargo install --locked --path crates/cli && systemctl --user restart 'claude-external-display-*'`.
+  `cargo install --locked --path crates/claude-external-display && systemctl --user restart 'claude-external-display-*'`.
 - Run `cargo` with `--locked`. Linters run only through pre-commit, which is not installed on this PC:
   `uvx pre-commit@4.7.0 run --all-files`. It needs `cargo-deny`, `cargo-about` and `jq`, and sees only files known to git.
 - After a dependency change run `scripts/notices.sh` and commit `THIRD-PARTY-NOTICES.txt`; keep `accepted` in

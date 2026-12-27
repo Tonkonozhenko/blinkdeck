@@ -65,7 +65,7 @@ the fontconfig and xkbcommon headers (`libfontconfig-dev libxkbcommon-dev` on Ub
 
 ```sh
 git clone https://github.com/Tonkonozhenko/claude-external-display && cd claude-external-display
-cargo install --locked --path crates/cli   # -> ~/.cargo/bin/claude-external-display
+cargo install --locked --path crates/claude-external-display   # -> ~/.cargo/bin/claude-external-display
 claude-external-display install-hooks      # connect to Claude Code, once for both displays
 ```
 
@@ -233,8 +233,8 @@ cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick the saturat
 
 | Crate | Folder | What it does |
 | --- | --- | --- |
-| `claude-external-display` | `crates/cli` | the program: commands |
-| `claude-activity` | `crates/activity` | tracks sessions; hook, status line, closing sessions, blinking. Knows nothing of the displays |
+| `claude-external-display` | `crates/claude-external-display` | the program: commands |
+| `claude-activity` | `crates/claude-activity` | tracks sessions; hook, status line, closing sessions, blinking. Knows nothing of the displays |
 | `display-config` | `crates/display-config` | configuration and default paths |
 | `input-idle` | `crates/input-idle` | when keyboard or mouse were last used |
 | `display-turzx` | `crates/display-turzx` | draws for the USB screen and keeps it up to date |

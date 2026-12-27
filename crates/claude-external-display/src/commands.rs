@@ -20,6 +20,7 @@ pub const PROGRAM: Program = Program {
 
 type Result = std::result::Result<(), Box<dyn std::error::Error>>;
 
+/// Close the session matching `target`, or all dormant ones; with neither, list the sessions.
 pub fn close(cfg: &Config, target: Option<&str>, force: bool, dormant: bool) -> Result {
     let snap = cfg.snapshot(wall_clock());
     let starts: HashMap<String, Option<String>> = read_registry(&cfg.sessions_dir())
@@ -39,8 +40,18 @@ pub fn close(cfg: &Config, target: Option<&str>, force: bool, dormant: bool) -> 
         }
         snap.dormant.iter().collect()
     } else {
-        let target = target.expect("clap requires a target without --dormant");
         let all: Vec<&Session> = snap.live.iter().chain(&snap.dormant).collect();
+        let Some(target) = target else {
+            if all.is_empty() {
+                println!("no live sessions");
+                return Ok(());
+            }
+            for s in &all {
+                println!("{}", close::describe(s, is_dormant(s)));
+            }
+            eprintln!("\nto end one: {} close <pid>", PROGRAM.name);
+            return Ok(());
+        };
         match close::pick(&all, target) {
             close::Pick::One(s) => {
                 if let Some(why) = close::refusal(s, force) {

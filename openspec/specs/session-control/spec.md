@@ -25,6 +25,17 @@ closed without finding their processes by hand.
 - **WHEN** the process is still running after 5 seconds
 - **THEN** the command says so and exits non-zero without a stronger signal
 
+### Requirement: List sessions to close
+`close` without a target and without `--dormant` SHALL signal nothing, list all live sessions with process id, project, state and title, dormant ones last, and exit 0. `--force` alone SHALL be rejected.
+
+#### Scenario: No target
+- **WHEN** one session is working, one is dormant, and the user runs `claude-external-display close`
+- **THEN** both are listed with their process ids, no process is signalled, and the command exits 0
+
+#### Scenario: No sessions
+- **WHEN** no session is live and the user runs `claude-external-display close`
+- **THEN** the command says that there are no live sessions and exits 0
+
 ### Requirement: Refuse unclear or busy targets
 `close` SHALL signal nothing when the target matches no or several live sessions, or when the session is `working` or `needs-permission` and `--force` is not given. It SHALL list the candidates and exit non-zero.
 

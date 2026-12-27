@@ -72,8 +72,8 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// End a live session: SIGTERM to its Claude Code process.
-    #[command(group(clap::ArgGroup::new("which").required(true).args(["target", "dormant"])))]
+    /// End a live session: SIGTERM to its Claude Code process. Without a target, list the sessions.
+    #[command(group(clap::ArgGroup::new("which").args(["target", "dormant"])))]
     Close {
         /// Pid, session-id prefix (4+ characters) or project name.
         target: Option<String>,
@@ -81,7 +81,7 @@ enum Cmd {
         #[arg(long)]
         dormant: bool,
         /// Also close a session that is working or waiting for permission.
-        #[arg(long)]
+        #[arg(long, requires = "which")]
         force: bool,
     },
     /// Draw the dashboard into PNG files instead of on a display.

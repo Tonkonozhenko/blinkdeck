@@ -120,6 +120,26 @@ fn status_lists_dormant_sessions_last() {
 }
 
 #[test]
+fn close_without_a_target_lists_all_sessions() {
+    let mut env = Env::new();
+    let out = env.run(&["close"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(text(&out.stdout), "no live sessions\n");
+
+    let forgotten = env.session("dataops", "idle", 4 * 3600);
+    let busy = env.session("shop-api", "busy", 5);
+    let out = env.run(&["close"]);
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    let list = text(&out.stdout);
+    let lines: Vec<&str> = list.lines().collect();
+    assert_eq!(lines.len(), 2, "{list}");
+    assert!(lines[0].contains(&env.pid(busy).to_string()) && lines[0].contains("working"));
+    assert!(lines[1].contains(&env.pid(forgotten).to_string()) && lines[1].contains("dormant"));
+    assert!(!env.run(&["close", "--force"]).status.success());
+    assert!(env.running(forgotten) && env.running(busy));
+}
+
+#[test]
 fn close_ends_one_idle_session_by_project() {
     let mut env = Env::new();
     let target = env.session("dataops", "idle", 5);

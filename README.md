@@ -128,6 +128,7 @@ any more: plan usage returns with the next status line, and a prompt that is ope
 
 ```sh
 claude-external-display status [--json]          # sessions, today's totals and plan usage, or the whole activity model
+claude-external-display close                    # list the sessions with their pids; ends none
 claude-external-display close <target>           # end one session; pid, session id prefix (4+ characters) or project name
 claude-external-display close --dormant          # end all dormant sessions
 claude-external-display run turzx|ultrawide      # show the dashboard until stopped; -v logs debug messages

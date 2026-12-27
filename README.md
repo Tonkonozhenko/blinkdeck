@@ -223,6 +223,7 @@ cargo uninstall claude-external-display   # last, or the status line stops worki
 
 ```sh
 cargo install --locked cargo-deny@0.22.3 cargo-about@0.9.3   # needed by the pre-commit hooks, together with jq
+cargo install --locked rust-analyzer-mcp@0.4.0   # optional: rust-analyzer as an MCP server (.mcp.json)
 uvx pre-commit@4.7.0 run --all-files   # fmt, clippy, licence allowlist, notices, crate graph
 cargo test --workspace --locked        # the monitor's image tests need mesa-vulkan-drivers
 UPDATE_GOLDEN=1 cargo test --locked -p display-turzx -p display-ultrawide --test render   # after intended visual changes

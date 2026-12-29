@@ -1,4 +1,4 @@
-//! User configuration (`~/.config/claude-external-display/config.toml`); every key is optional.
+//! User configuration (`~/.config/blinkdeck/config.toml`); every key is optional.
 //! What concerns one display only is in the table `[turzx]` or `[ultrawide]`.
 
 pub mod paths;
@@ -288,9 +288,9 @@ fn apply(cfg: &mut Config, text: &str) -> Result<(), ConfigError> {
             "claude_dir" => cfg.claude_dir = e.path()?,
             "events_file" => cfg.events_file = e.path()?,
             "limits_file" => cfg.limits_file = e.path()?,
-            // as in the files of claude-turzx and claude-ultrawide; ignoring them would go unnoticed
-            "port" | "flip" | "panel_saturation" | "output" | "saturation" | "brightness"
-            | "brightness_dim" | "blink_high" | "blink_low" => {
+            // a warning in the journal would go unnoticed
+            "port" | "flip" | "output" | "saturation" | "brightness" | "brightness_dim"
+            | "blink_high" | "blink_low" => {
                 return Err(ConfigError::Invalid(format!(
                     "{key} belongs in the table [turzx] or [ultrawide]"
                 )));
@@ -397,8 +397,8 @@ mod tests {
     }
 
     #[test]
-    fn rejects_the_layout_of_the_former_programs() {
-        for line in ["flip = true", "panel_saturation = 2.4", "brightness = 30"] {
+    fn rejects_display_keys_outside_their_table() {
+        for line in ["flip = true", "saturation = 2.4", "brightness = 30"] {
             let e = apply(&mut Config::default(), line).unwrap_err().to_string();
             assert!(e.contains("belongs in the table [turzx]"), "{e}");
         }

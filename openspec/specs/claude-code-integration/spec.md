@@ -53,14 +53,3 @@ The system SHALL provide a status line command that records plan usage and each 
 #### Scenario: Only tool installed
 - **WHEN** hooks were installed over the status line `ccstatusline` and are then uninstalled
 - **THEN** the status line command is `ccstatusline` and none of this tool's hooks remain
-
-### Requirement: Coexists with claude-turzx
-The system SHALL work with `claude-turzx` installed, running or absent. Installing, reinstalling or uninstalling either tool, in any order, SHALL leave the other one's hooks and plan usage working and the user's status line output unchanged. The tools SHALL NOT share configuration or state files.
-
-#### Scenario: Both installed
-- **WHEN** `claude-turzx` is installed and `claude-ultrawide install-hooks` runs
-- **THEN** both tools receive every hook event and plan usage, and the status line looks as before
-
-#### Scenario: claude-turzx removed first
-- **WHEN** both are installed and `claude-turzx uninstall-hooks` runs
-- **THEN** the status line still works and this dashboard still gets plan usage

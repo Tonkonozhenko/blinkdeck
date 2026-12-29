@@ -28,7 +28,7 @@ impl Home {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_claude-external-display"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkdeck"));
         command.args(args).env("HOME", self.0.path());
         for var in ["XDG_CONFIG_HOME", "XDG_STATE_HOME", "OPENCODE_CONFIG_DIR"] {
             command.env_remove(var);
@@ -40,7 +40,7 @@ impl Home {
 const CLAUDE: &str = ".claude";
 const OPENCODE: &str = ".config/opencode";
 const SETTINGS: &str = ".claude/settings.json";
-const PLUGIN: &str = ".config/opencode/plugins/claude-external-display/index.js";
+const PLUGIN: &str = ".config/opencode/plugins/blinkdeck/index.js";
 
 fn stdout(out: &Output) -> String {
     String::from_utf8(out.stdout.clone()).unwrap()
@@ -80,7 +80,7 @@ fn only_leaves_the_other_one_alone_and_connects_it_anyway() {
     run(&["install-hooks", "--only", "opencode"]);
     assert!(home.path(PLUGIN).exists() && !home.path(SETTINGS).exists());
     let plugin = std::fs::read_to_string(home.path(PLUGIN)).unwrap();
-    let state = home.path(".local/state/claude-external-display/opencode");
+    let state = home.path(".local/state/blinkdeck/opencode");
     assert!(plugin.contains(state.to_str().unwrap()));
     run(&["uninstall-hooks", "--only", "claude-code"]);
     assert!(home.path(PLUGIN).exists());
@@ -112,7 +112,7 @@ fn sessions_are_listed_but_their_server_is_never_ended() {
     let home = Home::new(&[]);
     let mut server = Server(Command::new("sleep").arg("60").spawn().unwrap());
     let pid = server.0.id();
-    let dir = home.path(".local/state/claude-external-display/opencode");
+    let dir = home.path(".local/state/blinkdeck/opencode");
     record(&dir, "ses_1", pid);
     record(&dir, "ses_2", pid);
 

@@ -76,7 +76,6 @@ mod tests {
 
     const PROGRAM: Program = Program {
         name: "monitor",
-        former_names: &[],
         outer_wrappers: &[],
     };
 

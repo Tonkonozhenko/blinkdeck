@@ -13,9 +13,7 @@ use display_config::{Config, paths};
 use display_ultrawide_core::format;
 
 pub const PROGRAM: Program = Program {
-    name: "claude-external-display",
-    // one program each for the USB screen (first under the other name) and for the monitor
-    former_names: &["claude-turzx", "turzx-claude", "claude-ultrawide"],
+    name: "blinkdeck",
     outer_wrappers: &[],
 };
 

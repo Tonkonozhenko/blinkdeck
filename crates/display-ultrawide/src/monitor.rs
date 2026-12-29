@@ -284,7 +284,7 @@ fn options(display: DisplayId) -> WindowOptions {
         titlebar: None,
         focus: false,
         kind: WindowKind::LayerShell(LayerShellOptions {
-            namespace: "claude-external-display".into(),
+            namespace: "blinkdeck".into(),
             layer: Layer::Overlay,
             anchor: Anchor::all(),
             exclusive_zone: Some(px(-1.0)),
@@ -292,7 +292,7 @@ fn options(display: DisplayId) -> WindowOptions {
             ..Default::default()
         }),
         display_id: Some(display),
-        app_id: Some("claude-external-display".into()),
+        app_id: Some("blinkdeck".into()),
         ..Default::default()
     }
 }

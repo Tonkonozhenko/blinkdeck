@@ -79,7 +79,7 @@ not load the plugin.
     opencode, which today only gets a file written by it.
 11. **Label "opencode" as text** in the style of the "EXP" tag, no logo (trademark, and small icons are hard to read from afar). Claude Code
     sessions stay unmarked, so existing golden images do not change.
-12. **Installing.** Target is `plugins/claude-external-display/index.js` under `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`,
+12. **Installing.** Target is `plugins/blinkdeck/index.js` under `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`,
     else `~/.config/opencode`. A harness counts as set up if its configuration directory exists. The first line marks the file as
     ours; without the mark the installer refuses to overwrite or delete it. `opencode.json` is not touched.
 

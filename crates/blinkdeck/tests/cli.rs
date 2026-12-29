@@ -90,7 +90,7 @@ impl Drop for Env {
 }
 
 fn command(dir: &Path, args: &[&str]) -> Command {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_claude-external-display"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_blinkdeck"));
     c.arg("--config").arg(dir.join("config.toml")).args(args);
     c
 }

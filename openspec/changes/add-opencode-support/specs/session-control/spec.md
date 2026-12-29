@@ -19,7 +19,7 @@ The system SHALL NOT signal the process of an opencode session, because it can r
 `close <target>` SHALL end one live Claude Code session with SIGTERM to its Claude Code process, wait up to 5 seconds, and report whether it exited. The target SHALL be a process id, a session id prefix of at least 4 characters, or a project name.
 
 #### Scenario: Close by project
-- **WHEN** exactly one live session has project `dataops`, it is idle, and the user runs `claude-external-display close dataops`
+- **WHEN** exactly one live session has project `dataops`, it is idle, and the user runs `blinkdeck close dataops`
 - **THEN** its process gets SIGTERM and exits, and the command reports that and exits 0
 
 #### Scenario: Does not exit

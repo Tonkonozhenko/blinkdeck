@@ -9,7 +9,7 @@ import { join } from "node:path"
 const [, , pluginFile, dir] = process.argv
 const state = join(dir, "state")
 const project = join(dir, "project")
-const plugins = join(dir, "config/opencode/plugins/claude-external-display")
+const plugins = join(dir, "config/opencode/plugins/blinkdeck")
 mkdirSync(project, { recursive: true })
 mkdirSync(join(dir, "config/opencode"), { recursive: true })
 const install = (stateDir) => {

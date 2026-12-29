@@ -68,7 +68,7 @@ fn events_change_the_picture_at_once_and_sigterm_ends_the_program() {
     std::fs::write(path("config.toml"), config).unwrap();
 
     let program = |args: &[&str]| {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_claude-external-display"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_blinkdeck"));
         command
             .args(args)
             .current_dir(&dir)
@@ -95,7 +95,7 @@ fn events_change_the_picture_at_once_and_sigterm_ends_the_program() {
     wait_for(&path("out.png"), Duration::from_secs(20), blue);
 
     // an opencode session needs permission, as its plugin records it, and then is over
-    let state = path("claude-external-display/opencode");
+    let state = path("blinkdeck/opencode");
     std::fs::create_dir_all(&state).unwrap();
     let record = |ended: bool| {
         let session = serde_json::json!({

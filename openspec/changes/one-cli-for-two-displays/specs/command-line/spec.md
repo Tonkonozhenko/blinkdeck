@@ -10,11 +10,11 @@ One program serves every supported display, so hooks, settings and commands exis
 `run` and `render` SHALL take the display as an argument: `turzx` for the TURZX USB screen, `ultrawide` for the 1920×480 monitor. The monitor SHALL be offered on Linux only.
 
 #### Scenario: USB screen
-- **WHEN** the user runs `claude-external-display run turzx`
+- **WHEN** the user runs `blinkdeck run turzx`
 - **THEN** the dashboard appears on the USB screen and nothing is shown on any monitor
 
 #### Scenario: No display given
-- **WHEN** the user runs `claude-external-display run`
+- **WHEN** the user runs `blinkdeck run`
 - **THEN** the command fails and names the possible displays
 
 ### Requirement: Displays run independently

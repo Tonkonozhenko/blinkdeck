@@ -18,9 +18,7 @@ Both programs were written by the same author under Apache-2.0. `claude-ultrawid
 4. **Settings by table.** Brightness and saturation have different defaults and meanings per display (backlight or picture).
    Everything about sessions is shared. Keys of the old files at the top level are an error, because a warning in the journal
    would go unnoticed.
-5. **The former names count as ours in `settings.json`.** `install-hooks` leaves one hook per event and one wrapper, also if
-   both programs were installed.
-6. **No automatic move of old settings and state.** There is one known user, and the state rebuilds itself.
+5. **No automatic move of old settings and state.** There is one known user, and the state rebuilds itself.
 
 ## Risks
 

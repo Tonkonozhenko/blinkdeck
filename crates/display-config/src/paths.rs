@@ -14,30 +14,30 @@ fn xdg(var: &str, fallback: &str) -> PathBuf {
         .unwrap_or_else(|| home().join(fallback))
 }
 
-/// `$XDG_STATE_HOME/claude-external-display` (default `~/.local/state/claude-external-display`).
+/// `$XDG_STATE_HOME/blinkdeck` (default `~/.local/state/blinkdeck`).
 pub fn state_dir() -> PathBuf {
-    xdg("XDG_STATE_HOME", ".local/state").join("claude-external-display")
+    xdg("XDG_STATE_HOME", ".local/state").join("blinkdeck")
 }
 
-/// Hook event log written by `claude-external-display hook`.
+/// Hook event log written by `blinkdeck hook`.
 pub fn events_file() -> PathBuf {
     state_dir().join("events.jsonl")
 }
 
-/// Plan-limit usage saved by `claude-external-display statusline`.
+/// Plan-limit usage saved by `blinkdeck statusline`.
 pub fn limits_file() -> PathBuf {
     state_dir().join("limits.json")
 }
 
-/// Per-session selected model (`<session_id>.json`) saved by `claude-external-display statusline`.
+/// Per-session selected model (`<session_id>.json`) saved by `blinkdeck statusline`.
 pub fn models_dir() -> PathBuf {
     state_dir().join("models")
 }
 
-/// `$XDG_CONFIG_HOME/claude-external-display/config.toml`.
+/// `$XDG_CONFIG_HOME/blinkdeck/config.toml`.
 pub fn config_file() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config")
-        .join("claude-external-display")
+        .join("blinkdeck")
         .join("config.toml")
 }
 

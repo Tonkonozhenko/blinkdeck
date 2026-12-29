@@ -1,6 +1,6 @@
 <div align="center">
 
-# claude-external-display
+# blinkdeck
 
 **A desk screen for your Claude Code and opencode sessions. It blinks when it's your turn.**
 
@@ -14,7 +14,7 @@
 <img src="docs/screenshots/attention.png" width="420" alt="USB screen: a permission prompt, a finished turn and a working session">
 <img src="docs/screenshots/many.png" width="420" alt="USB screen: compact list of six sessions; the first shows the Remote Control icon">
 
-<sub>Drawn by <code>claude-external-display render</code> from sample sessions.</sub>
+<sub>Drawn by <code>blinkdeck render</code> from sample sessions.</sub>
 
 </div>
 
@@ -35,18 +35,15 @@ Use one of them or both at the same time. Both show:
 
 On the monitor you can also click: [pick up](#picking-up-a-session) or [stop](#stopping-a-session) a session.
 
-This replaces the separate programs `claude-turzx` and `claude-ultrawide`, see
-[Coming from claude-turzx or claude-ultrawide](#coming-from-claude-turzx-or-claude-ultrawide).
-
 ## How it works
 
 | Source | What it gives |
 | --- | --- |
 | `~/.claude/sessions/<pid>.json` | live sessions, busy/idle |
-| hook events → `~/.local/state/claude-external-display/events.jsonl` | permission prompt, turn finished, prompt submitted |
+| hook events → `~/.local/state/blinkdeck/events.jsonl` | permission prompt, turn finished, prompt submitted |
 | `~/.claude/projects/*/<session>.jsonl` | titles, model, token usage, lines edited, Remote Control on/off |
-| status line input → `~/.local/state/claude-external-display/limits.json` and `models/` | plan usage: 5-hour and weekly % (Pro/Max/Ultra), selected model |
-| opencode plugin → `~/.local/state/claude-external-display/opencode/<session>.json` | opencode sessions: state, title, model, token usage and cost, lines edited |
+| status line input → `~/.local/state/blinkdeck/limits.json` and `models/` | plan usage: 5-hour and weekly % (Pro/Max/Ultra), selected model |
+| opencode plugin → `~/.local/state/blinkdeck/opencode/<session>.json` | opencode sessions: state, title, model, token usage and cost, lines edited |
 | keyboard/mouse idle time (Wayland `ext-idle-notify`, macOS `HIDIdleTime`) | stop blinking when you start typing |
 | systemd-logind `PrepareForSleep` | USB screen off before the computer sleeps |
 
@@ -69,9 +66,9 @@ Needs a Rust toolchain (`rustup`; the version in `rust-toolchain.toml` is fetche
 the fontconfig and xkbcommon headers (`libfontconfig-dev libxkbcommon-dev` on Ubuntu).
 
 ```sh
-git clone https://github.com/Tonkonozhenko/claude-external-display && cd claude-external-display
-cargo install --locked --path crates/claude-external-display   # -> ~/.cargo/bin/claude-external-display
-claude-external-display install-hooks      # connect to Claude Code and opencode, once for both displays
+git clone https://github.com/Tonkonozhenko/blinkdeck && cd blinkdeck
+cargo install --locked --path crates/blinkdeck   # -> ~/.cargo/bin/blinkdeck
+blinkdeck install-hooks                          # connect to Claude Code and opencode, once for both displays
 ```
 
 `install-hooks` connects whichever of the two is set up on this computer. To choose one, add `--only claude-code` or
@@ -86,9 +83,9 @@ sudo udevadm control --reload && sudo udevadm trigger --subsystem-match=tty
 # replug the screen, then check:
 ls -l /dev/turzx
 
-install -Dm644 -t ~/.config/systemd/user contrib/claude-external-display-turzx.service
+install -Dm644 -t ~/.config/systemd/user contrib/blinkdeck-turzx.service
 systemctl --user daemon-reload
-systemctl --user enable --now claude-external-display-turzx
+systemctl --user enable --now blinkdeck-turzx
 ```
 
 Before the computer suspends or hibernates, the screen turns off (Linux, through logind). After wake-up it reconnects and
@@ -97,9 +94,9 @@ redraws by itself. Without logind the program notices the pause after wake-up an
 ### 1920x480 monitor
 
 ```sh
-install -Dm644 -t ~/.config/systemd/user contrib/claude-external-display-ultrawide.service
+install -Dm644 -t ~/.config/systemd/user contrib/blinkdeck-ultrawide.service
 systemctl --user daemon-reload
-systemctl --user enable --now claude-external-display-ultrawide
+systemctl --user enable --now blinkdeck-ultrawide
 ```
 
 The dashboard finds the monitor by its model name, or else by its size of 1920x480 after scaling and rotation. Set `output`
@@ -113,37 +110,21 @@ unplugged, the desktop restarted or the computer slept.
 
 ### Logs and updates
 
-`journalctl --user -u 'claude-external-display-*' -f` shows the logs. To update, run `cargo install` again and then
-`systemctl --user restart 'claude-external-display-*'`.
-
-### Coming from claude-turzx or claude-ultrawide
-
-`install-hooks` replaces the hooks and status line wrappers of both by its own. The rest is yours to move:
-
-```sh
-systemctl --user disable --now claude-turzx claude-ultrawide
-rm ~/.config/systemd/user/claude-turzx.service ~/.config/systemd/user/claude-ultrawide.service
-claude-external-display install-hooks
-cargo uninstall claude-turzx claude-ultrawide   # only after install-hooks
-```
-
-Put the settings of the old files `~/.config/claude-turzx/config.toml` and `~/.config/claude-ultrawide/config.toml` into the
-new one, with everything about one display in its table, see [Configuration](#configuration). `panel_saturation` is now
-`saturation` in `[turzx]`. The old state in `~/.local/state/claude-turzx` and `~/.local/state/claude-ultrawide` is not needed
-any more: plan usage returns with the next status line, and a prompt that is open during the move with its next event.
+`journalctl --user -u 'blinkdeck-*' -f` shows the logs. To update, run `cargo install` again and then
+`systemctl --user restart 'blinkdeck-*'`.
 
 ## Commands
 
 ```sh
-claude-external-display status [--json]          # sessions, today's totals and plan usage, or the whole activity model
-claude-external-display close                    # list the sessions with their pids; ends none
-claude-external-display close <target>           # end one session; pid, session id prefix (4+ characters) or project name
-claude-external-display close --dormant          # end all dormant sessions
-claude-external-display run turzx|ultrawide      # show the dashboard until stopped; -v logs debug messages
-claude-external-display run <display> --simulate out.png   # the same, drawn into a PNG file
-claude-external-display render <display> --demo -o out/    # the reference screens from sample data as PNG files
-claude-external-display install-hooks            # connect to Claude Code and opencode, as far as set up
-claude-external-display uninstall-hooks          # both take --only claude-code|opencode
+blinkdeck status [--json]                           # sessions, today's totals and plan usage, or the whole activity model
+blinkdeck close                                     # list the sessions with their pids; ends none
+blinkdeck close <target>                            # end one session; pid, session id prefix (4+ characters) or project name
+blinkdeck close --dormant                           # end all dormant sessions
+blinkdeck run turzx|ultrawide                       # show the dashboard until stopped; -v logs debug messages
+blinkdeck run <display> --simulate out.png          # the same, drawn into a PNG file
+blinkdeck render <display> --demo -o out/           # the reference screens from sample data as PNG files
+blinkdeck install-hooks                             # connect to Claude Code and opencode, as far as set up
+blinkdeck uninstall-hooks                           # both take --only claude-code|opencode
 ```
 
 `close` sends SIGTERM to the session's Claude Code process, waits up to 5 seconds and says whether it exited. It never
@@ -163,11 +144,11 @@ For Claude Code, `install-hooks` adds two things to `~/.claude/settings.json` an
 - a wrapper around your status line, which records plan usage and the selected model, then runs your command with the same
   input and passes its output and exit status on. `--no-statusline` leaves it out
 
-A copy of the old file is saved next to it as `settings.json.claude-external-display-bak-<time>`. Running the command again
+A copy of the old file is saved next to it as `settings.json.blinkdeck-bak-<time>`. Running the command again
 changes nothing, unless the program has moved: then the paths are updated. The event log is moved to `events.jsonl.1` at
 2 MB and replaces the previous one, so it takes about 4 MB at most.
 
-For opencode it writes a single file, `~/.config/opencode/plugins/claude-external-display/index.js` (below
+For opencode it writes a single file, `~/.config/opencode/plugins/blinkdeck/index.js` (below
 `$OPENCODE_CONFIG_DIR` or `$XDG_CONFIG_HOME/opencode` if set), and leaves opencode's configuration alone. The plugin keeps one
 small file per session; those not used for a week are deleted when a display starts. A file of that name that this program did
 not write is neither overwritten nor deleted.
@@ -193,7 +174,7 @@ the reason given under [Commands](#commands).
 
 ## Configuration
 
-`~/.config/claude-external-display/config.toml`, or another file with `--config FILE`. Every key is optional; these are the
+`~/.config/blinkdeck/config.toml`, or another file with `--config FILE`. Every key is optional; these are the
 defaults. A running dashboard reads the file only when it starts.
 
 ```toml
@@ -231,11 +212,11 @@ next to `limits_file`.
 ## Uninstall
 
 ```sh
-systemctl --user disable --now claude-external-display-turzx claude-external-display-ultrawide
-claude-external-display uninstall-hooks   # also restores the original status line command and removes the opencode plugin
-rm ~/.config/systemd/user/claude-external-display-*.service
+systemctl --user disable --now blinkdeck-turzx blinkdeck-ultrawide
+blinkdeck uninstall-hooks   # also restores the original status line command and removes the opencode plugin
+rm ~/.config/systemd/user/blinkdeck-*.service
 sudo rm /etc/udev/rules.d/60-turzx.rules && sudo udevadm control --reload
-cargo uninstall claude-external-display   # last, or the status line stops working
+cargo uninstall blinkdeck   # last, or the status line stops working
 ```
 
 ## Development
@@ -253,7 +234,7 @@ cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick the saturat
 
 | Crate | Folder | What it does |
 | --- | --- | --- |
-| `claude-external-display` | `crates/claude-external-display` | the program: commands |
+| `blinkdeck` | `crates/blinkdeck` | the program: commands |
 | `claude-activity` | `crates/claude-activity` | tracks sessions; hook, status line, opencode plugin, closing sessions, blinking. Knows nothing of the displays |
 | `display-config` | `crates/display-config` | configuration and default paths |
 | `input-idle` | `crates/input-idle` | when keyboard or mouse were last used |

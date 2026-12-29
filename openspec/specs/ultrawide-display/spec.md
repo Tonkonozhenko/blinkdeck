@@ -196,7 +196,7 @@ Brightness levels SHALL be applied to the picture itself, and the monitor's and 
 The system SHALL render its reference screens from sample data to PNG files, and SHALL be able to run with a PNG file as its output instead of a monitor. Both SHALL work without a display server.
 
 #### Scenario: Demo render
-- **WHEN** the user runs `claude-external-display render ultrawide --demo -o out/` on a machine without a monitor
+- **WHEN** the user runs `blinkdeck render ultrawide --demo -o out/` on a machine without a monitor
 - **THEN** `out/` contains a 1920×480 PNG for each reference screen
 
 ### Requirement: Only live sessions have tiles

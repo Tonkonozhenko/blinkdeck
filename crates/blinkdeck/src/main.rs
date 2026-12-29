@@ -17,7 +17,7 @@ struct Cli {
     /// Log debug messages.
     #[arg(short, long, global = true)]
     verbose: bool,
-    /// Config file [default: $XDG_CONFIG_HOME/claude-external-display/config.toml].
+    /// Config file [default: $XDG_CONFIG_HOME/blinkdeck/config.toml].
     #[arg(short, long, global = true, value_name = "FILE")]
     config: Option<PathBuf>,
     #[command(subcommand)]

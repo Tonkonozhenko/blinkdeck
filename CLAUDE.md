@@ -1,13 +1,13 @@
-# claude-external-display
+# blinkdeck
 
-One program (`claude-external-display`) that shows Claude Code and opencode session activity on a Turing/TURZX "UsbMonitor" 3.5" USB
+One program (`blinkdeck`) that shows Claude Code and opencode session activity on a Turing/TURZX "UsbMonitor" 3.5" USB
 screen (`run turzx`) and on a Waveshare 8.8" 1920x480 HDMI monitor (`run ultrawide`).
 See README.md for install and usage, `openspec/specs/` for the current behaviour.
 
-- Merged on 2026-12-25 from `claude-turzx` (this repository's earlier name) and `../claude-ultrawide`; reasons and what is left
-  to check on the PC are in `openspec/changes/one-cli-for-two-displays/`. Archived changes keep the old names: their
-  capability `activity-display` is now `turzx-display` (changes of claude-turzx) or `ultrawide-display`
-  (`claude-ultrawide-dashboard`, `interactive-sessions`), and `claude-activity-tracking` is `activity-tracking`.
+- Why there is one program for two displays, and what is left to check on the PC: `openspec/changes/one-cli-for-two-displays/`.
+  Changes from before the rename to `blinkdeck` (2026-12-29) use earlier program names. Their capability `activity-display` is
+  now `turzx-display` or, in `claude-ultrawide-dashboard` and `interactive-sessions`, `ultrawide-display`;
+  `claude-activity-tracking` is `activity-tracking`.
 - Design decisions and the hardware verification of the USB screen:
   `openspec/changes/archive/2026-12-10-claude-activity-screen/`. Those of the monitor:
   `openspec/changes/archive/2026-12-25-claude-ultrawide-dashboard/` ("`design.md`" below) and
@@ -41,10 +41,8 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
   Events are only lost if no reader looks while more than 2 MB arrive (about 25 days on this PC); a session that waited
   all that time then falls back to its registry status.
 - A hook run must stay under 5 ms in release builds. `main` dispatches `hook` and `statusline` before clap and logging; keep
-  that path cheap. Measured on 2026-12-25 with GPUI linked in, process start included: median 1.1 ms (`claude-turzx` 0.7,
-  `claude-ultrawide` 1.0, which both ran per event before). About two thirds of the loader's time is relocations. Under load
-  the median reached 3.9 ms, so compare only runs taken side by side.
-- `install-hooks` treats entries of `claude-turzx`, `turzx-claude` and `claude-ultrawide` as its own and leaves one per event.
+  that path cheap. Measured on 2026-12-25 with GPUI linked in, process start included: median 1.1 ms. About two thirds of the
+  loader's time is relocations. Under load the median reached 3.9 ms, so compare only runs taken side by side.
 - Boot on this PC: the RTC holds local time (dual boot), so NTP moves the wall clock back an hour shortly after user
   services start. Run the displays' own timers (reconnect, retries, registry poll) on a monotonic clock, never on wall time;
   seen on the USB screen on 2026-12-14, when a wall-clock retry stalled for an hour. At that point its first open has usually
@@ -202,7 +200,7 @@ Checked on 2026-12-27 with opencode 2.4.4 (source: `~/projects/github.com/anomal
 ## Conventions
 
 - After committing a code change, reinstall and restart the running displays:
-  `cargo install --locked --path crates/claude-external-display && systemctl --user restart 'claude-external-display-*'`.
+  `cargo install --locked --path crates/blinkdeck && systemctl --user restart 'blinkdeck-*'`.
 - Run `cargo` with `--locked`. Linters run only through pre-commit, which is not installed on this PC:
   `uvx pre-commit@4.7.0 run --all-files`. It needs `cargo-deny`, `cargo-about` and `jq`, and sees only files known to git.
 - After a dependency change run `scripts/notices.sh` and commit `THIRD-PARTY-NOTICES.txt`; keep `accepted` in

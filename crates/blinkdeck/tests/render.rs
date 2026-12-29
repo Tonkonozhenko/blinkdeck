@@ -7,7 +7,7 @@ use std::process::Command;
 fn render(display: &str, size: (u32, u32), environment: &[(&str, &Path)]) -> Vec<String> {
     let dir = tempfile::tempdir().unwrap();
     for out in ["a", "new/b"] {
-        let run = Command::new(env!("CARGO_BIN_EXE_claude-external-display"))
+        let run = Command::new(env!("CARGO_BIN_EXE_blinkdeck"))
             .args(["render", display, "--demo", "-o", out])
             .args(["--config", "none.toml"])
             .current_dir(&dir)

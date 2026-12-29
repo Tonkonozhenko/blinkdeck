@@ -1,6 +1,6 @@
 [package]
 name = "display-config"
-description = "Configuration and default paths of claude-external-display"
+description = "Configuration and default paths of blinkdeck"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

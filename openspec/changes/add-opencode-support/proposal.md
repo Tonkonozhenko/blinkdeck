@@ -37,7 +37,7 @@ interrupting or stopping opencode sessions; opencode 1.x; opencode servers on ot
 
 - `claude-activity`: new module for opencode, `Tracker`, `model::Session` and `DaySession`, `close`. `display-config`, both display crates
   and the commands follow.
-- A JavaScript file, embedded in the binary and written to `~/.config/opencode/plugins/claude-external-display/`. opencode runs it inside
+- A JavaScript file, embedded in the binary and written to `~/.config/opencode/plugins/blinkdeck/`. opencode runs it inside
   its server process.
-- New state directory `~/.local/state/claude-external-display/opencode/`. No new Rust dependencies.
+- New state directory `~/.local/state/blinkdeck/opencode/`. No new Rust dependencies.
 - Without opencode nothing changes on the displays.

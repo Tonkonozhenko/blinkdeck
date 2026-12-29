@@ -1,10 +1,10 @@
 [Unit]
 Description=Claude Code activity on the TURZX 3.5" USB screen
-Documentation=https://github.com/Tonkonozhenko/claude-external-display
+Documentation=https://github.com/Tonkonozhenko/blinkdeck
 After=default.target
 
 [Service]
-ExecStart=%h/.cargo/bin/claude-external-display run turzx
+ExecStart=%h/.cargo/bin/blinkdeck run turzx
 Restart=on-failure
 RestartSec=5
 # The screen is turned off on SIGTERM.

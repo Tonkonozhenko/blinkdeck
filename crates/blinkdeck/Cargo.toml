@@ -1,5 +1,5 @@
 [package]
-name = "claude-external-display"
+name = "blinkdeck"
 description = "Claude Code session activity on a TURZX USB screen or a 1920x480 monitor"
 version.workspace = true
 edition.workspace = true

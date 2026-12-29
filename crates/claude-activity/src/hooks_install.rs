@@ -23,9 +23,6 @@ pub const HOOK_TIMEOUT_S: u64 = 2;
 pub struct Program<'a> {
     /// File name of the executable; tells our entries from others.
     pub name: &'a str,
-    /// Names of programs this one replaces. Entries under them are ours too; installing replaces
-    /// them all by one.
-    pub former_names: &'a [&'a str],
     /// Programs whose status line wrapper has to stay outside ours, because they only recognise
     /// it as the outermost command.
     pub outer_wrappers: &'a [&'a str],
@@ -33,7 +30,7 @@ pub struct Program<'a> {
 
 impl Program<'_> {
     fn is(&self, exe: &str) -> bool {
-        exe == self.name || self.former_names.contains(&exe)
+        exe == self.name
     }
 
     /// `command` runs our hook, possibly after other words such as `env X=1`.
@@ -117,7 +114,7 @@ pub fn merge_hooks(
                     return true;
                 }
                 if std::mem::replace(&mut found, true) {
-                    return false; // several former programs were installed
+                    return false; // one entry per event is enough
                 }
                 let want = entry(command);
                 if let (Some(obj), Some(want)) = (h.as_object_mut(), want.as_object())
@@ -444,7 +441,6 @@ mod tests {
 
     const PROGRAM: Program = Program {
         name: "monitor",
-        former_names: &["old-monitor"],
         outer_wrappers: &["outer"],
     };
     const CMD: &str = "/home/u/.cargo/bin/monitor hook";
@@ -536,8 +532,8 @@ mod tests {
         install(
             &p,
             &PROGRAM,
-            "/old/bin/old-monitor hook",
-            Some("/old/bin/old-monitor statusline"),
+            "/old/bin/monitor hook",
+            Some("/old/bin/monitor statusline"),
         )
         .unwrap();
 
@@ -579,29 +575,24 @@ mod tests {
     }
 
     #[test]
-    fn one_entry_replaces_those_of_all_former_programs() {
-        let program = Program {
-            former_names: &["old-monitor", "older-monitor"],
-            ..PROGRAM
-        };
+    fn one_entry_replaces_duplicates() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("settings.json");
         let hook = |command: &str| json!({"hooks": [{"type": "command", "command": command, "timeout": 2}]});
-        let line =
-            "/x/older-monitor statusline --wrap \"/x/old-monitor statusline --wrap 'my line'\"";
-        let former = json!([
-            hook("/x/older-monitor hook"),
+        let line = "/y/monitor statusline --wrap \"/x/monitor statusline --wrap 'my line'\"";
+        let duplicates = json!([
+            hook("/y/monitor hook"),
             hook("mine"),
-            hook("/x/old-monitor hook")
+            hook("/x/monitor hook")
         ]);
         let mut settings = json!({"statusLine": {"type": "command", "command": line}});
         for event in HOOK_EVENTS {
-            settings["hooks"][event] = former.clone();
+            settings["hooks"][event] = duplicates.clone();
         }
         std::fs::write(&p, settings.to_string()).unwrap();
 
         // seven replaced and seven removed
-        let out = install(&p, &program, CMD, Some(WRAP)).unwrap();
+        let out = install(&p, &PROGRAM, CMD, Some(WRAP)).unwrap();
         assert_eq!((out.hooks, out.statusline), (2 * HOOK_EVENTS.len(), true));
         let data = read(&p);
         for event in HOOK_EVENTS {
@@ -611,7 +602,7 @@ mod tests {
             data["statusLine"]["command"],
             format!("{WRAP} --wrap 'my line'")
         );
-        assert_eq!(install(&p, &program, CMD, Some(WRAP)).unwrap().backup, None);
+        assert_eq!(install(&p, &PROGRAM, CMD, Some(WRAP)).unwrap().backup, None);
     }
 
     /// The status line command after `change`, or `None` when there is no status line.

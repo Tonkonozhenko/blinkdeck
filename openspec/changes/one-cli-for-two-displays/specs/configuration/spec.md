@@ -28,6 +28,6 @@ An invalid value SHALL stop startup with a message naming the key with its table
 - **WHEN** the file sets `brightness = 120` in `[ultrawide]`
 - **THEN** the program exits with an error that names `ultrawide.brightness` and its allowed range
 
-#### Scenario: File of a former program
+#### Scenario: Display key at the top level
 - **WHEN** the file has `flip = true` at the top level
 - **THEN** the program exits with an error that says it belongs in a table

@@ -7,7 +7,7 @@ use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 fn run(args: &[&str], stdin: &[u8], state: &Path) -> Output {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_claude-external-display"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_blinkdeck"))
         .args(args)
         .env("XDG_STATE_HOME", state)
         .stdin(Stdio::piped())
@@ -26,7 +26,7 @@ fn hook_appends_event_without_text() {
                        "message":"Claude needs your permission to run SECRET","transcript_path":"/x"}"#;
     let out = run(&["hook"], payload, dir.path());
     assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty());
-    let path = dir.path().join("claude-external-display/events.jsonl");
+    let path = dir.path().join("blinkdeck/events.jsonl");
     let text = std::fs::read_to_string(&path).unwrap();
     let ev: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
     assert_eq!(
@@ -54,11 +54,7 @@ fn hook_exits_zero_on_garbage() {
         let out = run(&["hook"], junk, dir.path());
         assert!(out.status.success() && out.stdout.is_empty());
     }
-    assert!(
-        !dir.path()
-            .join("claude-external-display/events.jsonl")
-            .exists()
-    );
+    assert!(!dir.path().join("blinkdeck/events.jsonl").exists());
 }
 
 #[test]
@@ -85,10 +81,9 @@ fn statusline_wrap_passes_output_and_status_through() {
     let out = run(&["statusline", "--wrap", "cat; exit 3"], input, dir.path());
     assert_eq!(out.stdout, input);
     assert_eq!(out.status.code(), Some(3));
-    let limits: serde_json::Value = serde_json::from_slice(
-        &std::fs::read(dir.path().join("claude-external-display/limits.json")).unwrap(),
-    )
-    .unwrap();
+    let limits: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("blinkdeck/limits.json")).unwrap())
+            .unwrap();
     assert_eq!(limits["five_hour"]["used_percentage"], 42.0);
 
     let bare = run(&["statusline"], b"garbage", dir.path());
@@ -98,12 +93,8 @@ fn statusline_wrap_passes_output_and_status_through() {
 #[test]
 fn statusline_model_write_error_keeps_status() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("claude-external-display")).unwrap();
-    std::fs::write(
-        dir.path().join("claude-external-display/models"),
-        b"not a dir",
-    )
-    .unwrap();
+    std::fs::create_dir_all(dir.path().join("blinkdeck")).unwrap();
+    std::fs::write(dir.path().join("blinkdeck/models"), b"not a dir").unwrap();
     let input = br#"{"session_id":"s1","model":{"id":"claude-opus-5-5"}}"#;
     let out = run(&["statusline", "--wrap", "cat; exit 3"], input, dir.path());
     assert_eq!(out.stdout, input);
@@ -144,11 +135,7 @@ fn hook_and_statusline_ignore_a_broken_configuration() {
     let event = br#"{"session_id":"s","hook_event_name":"Stop"}"#;
     let out = run(&["--config", config, "hook"], event, dir.path());
     assert!(out.status.success() && out.stdout.is_empty() && out.stderr.is_empty());
-    assert!(
-        dir.path()
-            .join("claude-external-display/events.jsonl")
-            .exists()
-    );
+    assert!(dir.path().join("blinkdeck/events.jsonl").exists());
     let out = run(
         &["--config", config, "statusline", "--wrap=cat"],
         b"{}",
@@ -161,7 +148,7 @@ fn hook_and_statusline_ignore_a_broken_configuration() {
 fn hook_rotates_a_full_log() {
     use claude_activity::claude::events::{EventTail, MAX_LOG_BYTES};
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("claude-external-display/events.jsonl");
+    let path = dir.path().join("blinkdeck/events.jsonl");
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     let old = "{\"ts\":1.0,\"session_id\":\"old\",\"event\":\"PermissionRequest\"}\n";
     let count = MAX_LOG_BYTES as usize / old.len() + 1;
@@ -186,7 +173,7 @@ mod install {
     use serde_json::{Value, json};
 
     fn command(dir: &Path, args: &[&str]) -> Output {
-        Command::new(env!("CARGO_BIN_EXE_claude-external-display"))
+        Command::new(env!("CARGO_BIN_EXE_blinkdeck"))
             .arg("--config")
             .arg(dir.join("config.toml"))
             .args(args)
@@ -198,9 +185,8 @@ mod install {
             .unwrap()
     }
 
-    /// Both former programs are installed, as `claude-turzx` and `claude-ultrawide` left it.
     #[test]
-    fn replaces_both_former_programs_and_restores_the_status_line() {
+    fn installs_the_hooks_and_restores_the_status_line() {
         let dir = tempfile::tempdir().unwrap();
         let settings = dir.path().join("claude/settings.json");
         std::fs::create_dir(dir.path().join("claude")).unwrap();
@@ -212,17 +198,12 @@ mod install {
             let command = format!("{exe} hook");
             json!({"hooks": [{"type": "command", "command": command, "timeout": 2}]})
         };
-        let line = "/b/claude-turzx statusline --wrap \
-                    '/b/claude-ultrawide statusline --wrap ccstatusline'";
-        let mut before =
-            json!({"model": "opus", "statusLine": {"type": "command", "command": line}});
-        for event in HOOK_EVENTS {
-            before["hooks"][event] = json!([hook("/b/claude-turzx"), hook("/b/claude-ultrawide")]);
-        }
+        let before =
+            json!({"model": "opus", "statusLine": {"type": "command", "command": "ccstatusline"}});
         std::fs::write(&settings, before.to_string()).unwrap();
 
         assert!(command(dir.path(), &["install-hooks"]).status.success());
-        let exe = env!("CARGO_BIN_EXE_claude-external-display");
+        let exe = env!("CARGO_BIN_EXE_blinkdeck");
         let after = read();
         for event in HOOK_EVENTS {
             assert_eq!(after["hooks"][event], json!([hook(exe)]));

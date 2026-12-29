@@ -11,14 +11,14 @@ closed without finding their processes by hand.
 `status` SHALL print the current sessions with process id, project, state and title, dormant ones last, and today's totals. `status --json` SHALL print the whole activity model as JSON.
 
 #### Scenario: JSON
-- **WHEN** the user runs `claude-external-display status --json` with one dormant session
+- **WHEN** the user runs `blinkdeck status --json` with one dormant session
 - **THEN** the output is valid JSON and lists that session as dormant
 
 ### Requirement: Close a session
 `close <target>` SHALL end one live session with SIGTERM to its Claude Code process, wait up to 5 seconds, and report whether it exited. The target SHALL be a process id, a session id prefix of at least 4 characters, or a project name.
 
 #### Scenario: Close by project
-- **WHEN** exactly one live session has project `dataops`, it is idle, and the user runs `claude-external-display close dataops`
+- **WHEN** exactly one live session has project `dataops`, it is idle, and the user runs `blinkdeck close dataops`
 - **THEN** its process gets SIGTERM and exits, and the command reports that and exits 0
 
 #### Scenario: Does not exit
@@ -29,18 +29,18 @@ closed without finding their processes by hand.
 `close` without a target and without `--dormant` SHALL signal nothing, list all live sessions with process id, project, state and title, dormant ones last, and exit 0. `--force` alone SHALL be rejected.
 
 #### Scenario: No target
-- **WHEN** one session is working, one is dormant, and the user runs `claude-external-display close`
+- **WHEN** one session is working, one is dormant, and the user runs `blinkdeck close`
 - **THEN** both are listed with their process ids, no process is signalled, and the command exits 0
 
 #### Scenario: No sessions
-- **WHEN** no session is live and the user runs `claude-external-display close`
+- **WHEN** no session is live and the user runs `blinkdeck close`
 - **THEN** the command says that there are no live sessions and exits 0
 
 ### Requirement: Refuse unclear or busy targets
 `close` SHALL signal nothing when the target matches no or several live sessions, or when the session is `working` or `needs-permission` and `--force` is not given. It SHALL list the candidates and exit non-zero.
 
 #### Scenario: Ambiguous project
-- **WHEN** two live sessions have project `shop-web` and the user runs `claude-external-display close shop-web`
+- **WHEN** two live sessions have project `shop-web` and the user runs `blinkdeck close shop-web`
 - **THEN** no process is signalled and both sessions are listed with their process ids
 
 #### Scenario: Busy session

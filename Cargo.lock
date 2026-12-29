@@ -635,6 +635,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "blinkdeck"
+version = "0.3.0"
+dependencies = [
+ "clap",
+ "claude-activity",
+ "display-config",
+ "display-turzx",
+ "display-ultrawide",
+ "display-ultrawide-core",
+ "image",
+ "libc",
+ "log",
+ "serde_json",
+ "shlex",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -959,26 +979,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tracing",
-]
-
-[[package]]
-name = "claude-external-display"
-version = "0.3.0"
-dependencies = [
- "clap",
- "claude-activity",
- "display-config",
- "display-turzx",
- "display-ultrawide",
- "display-ultrawide-core",
- "image",
- "libc",
- "log",
- "serde_json",
- "shlex",
- "tempfile",
- "tracing",
- "tracing-subscriber",
 ]
 
 [[package]]

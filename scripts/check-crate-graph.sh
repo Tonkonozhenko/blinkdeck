@@ -14,7 +14,7 @@ errors=$(printf "%s" "$metadata" | jq -r '
     "display-turzx": ["claude-activity", "display-config", "input-idle", "turzx"],
     "display-ultrawide-core": ["claude-activity", "display-config"],
     "display-ultrawide": ["claude-activity", "display-config", "display-ultrawide-core", "input-idle"],
-    "claude-external-display": ["claude-activity", "display-config", "display-turzx",
+    "blinkdeck": ["claude-activity", "display-config", "display-turzx",
       "display-ultrawide", "display-ultrawide-core"] } as $allowed
   # UI and windowing crates, by name prefix -> crates that may use them
   | { "gpui": ["display-ultrawide"],

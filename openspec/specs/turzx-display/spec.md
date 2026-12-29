@@ -174,7 +174,7 @@ The system SHALL boost the saturation of the pixels it sends to the screen, so c
 
 #### Scenario: Accent colour on the panel
 - **WHEN** the dashboard is shown with `turzx.saturation` set to the factor picked for this panel
-- **THEN** the mascot and "CLAUDE" wordmark on the panel look as saturated as in `blinkdeck render turzx --demo` output viewed on a monitor
+- **THEN** the "CLAUDE" wordmark on the panel looks as saturated as in `blinkdeck render turzx --demo` output viewed on a monitor
 
 #### Scenario: Greys are preserved
 - **WHEN** a pixel is grey, black or white

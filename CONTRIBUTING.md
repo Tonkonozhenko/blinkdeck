@@ -44,6 +44,3 @@ cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick the saturat
 
 Pushing a tag such as `v0.3.0`, equal to the version in `Cargo.toml`, runs `.github/workflows/release.yml`. It builds the Linux
 x86_64 binary and attaches it to a draft release, which has to be published by hand.
-
-Before the first release is published, the pixel mascot of the USB screen has to be replaced: it is Anthropic artwork that this
-project may not redistribute (see `NOTICE`).

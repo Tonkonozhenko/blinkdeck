@@ -13,8 +13,7 @@ trademark.
 Likewise, this project is not affiliated with, endorsed, sponsored or approved by Anthropic, PBC or the makers
 of opencode, or any of their affiliates. "Claude", "Claude Code" and "Anthropic" are trademarks of Anthropic, PBC and are
 used only to describe the software whose activity this tool displays. The tool reads Claude Code's local files and uses
-its documented hook and status line interfaces; it does not modify Claude Code. The pixel mascot is Anthropic artwork,
-is not covered by this project's licence and is not licensed by Anthropic to this project (see `NOTICE`).
+its documented hook and status line interfaces; it does not modify Claude Code.
 
 The serial-protocol driver is an independent, clean-room implementation written for interoperability. It contains
 no code, firmware or software from the manufacturer and does not modify the device firmware.

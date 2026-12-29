@@ -18,11 +18,3 @@ the files.
   there.
 - crates/display-ultrawide/assets/icons: icons of Lucide 1.96.0 (https://lucide.dev), ISC License
   and, for icons derived from Feather, MIT License, see LICENSE there.
-
-Not covered by this licence
----------------------------
-
-The small pixel mascot on the idle and header screens of the USB screen (MASCOT in
-crates/display-turzx/src/render/renderer.rs) is traced from the Claude Code
-startup banner and is Anthropic brand artwork. It is not licensed under
-Apache-2.0. Replace it with original artwork before redistributing.

@@ -305,4 +305,4 @@ your own risk. The full text is in [DISCLAIMER.md](DISCLAIMER.md).
 
 Apache-2.0, see `LICENSE` and `NOTICE`. The bundled fonts Inter, JetBrains Mono and Sofia Sans (OFL 1.1) and the Lucide icons
 (ISC and MIT) keep their own licences; `THIRD-PARTY-NOTICES.txt` lists them together with the licences of all Rust
-dependencies. The mascot on the USB screen is Claude Code artwork and is not covered by the licence (see `NOTICE`).
+dependencies.

@@ -41,14 +41,18 @@ fn run(t: impl Into<String>, c: Rgb) -> Run {
     (t.into(), c)
 }
 
-/// Claude Code's startup mascot, decoded from its quadrant-block banner: one row per half text
-/// line, `#` = lit. Anthropic artwork, not covered by this project's licence (see NOTICE).
-pub const MASCOT: [&str; 5] = [
-    "...############...",
-    "...##.######.##...",
+/// BlinkDeck's mascot, a winking desk screen on its stand; `#` = lit. Original artwork.
+pub const MASCOT: [&str; 10] = [
     ".################.",
-    "...############...",
-    "....#.#....#.#....",
+    "##..............##",
+    "#...##...........#",
+    "#...##....####...#",
+    "#...##...........#",
+    "#.....#....#.....#",
+    "#......####......#",
+    "##..............##",
+    ".################.",
+    "......######......",
 ];
 
 /// Mascot size with cells of `px` x `py`.
@@ -227,9 +231,9 @@ impl Renderer {
         let (dx, dy) = (shift.0 as f32, shift.1 as f32);
         let cx = (th::WIDTH / 2) as f32 + dx;
         let label = "CLAUDE · idle";
-        let mw = mascot_size(2.0, 4.0).0;
+        let mw = mascot_size(2.0, 2.0).0;
         let bx = cx - ((mw + 10.0 + width(Face::MonoBold, 15.0, label).floor()) / 2.0).floor();
-        draw_mascot(&mut c, bx, 52.0 + dy, 2.0, 4.0, th::ACCENT_CLAUDE);
+        draw_mascot(&mut c, bx, 52.0 + dy, 2.0, 2.0, th::TEXT_PRIMARY);
         text(
             &mut c,
             Face::MonoBold,
@@ -328,7 +332,7 @@ impl Renderer {
         use SessionState as S;
         let y = th::HEADER_Y;
         let mut x = th::PAD_X;
-        x += draw_mascot(c, x, y, 2.0, 3.0, th::ACCENT_CLAUDE) + 7.0;
+        x += draw_mascot(c, x, y, 2.0, 2.0, th::TEXT_PRIMARY) + 7.0;
         text(
             c,
             Face::MonoBold,

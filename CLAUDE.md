@@ -216,5 +216,6 @@ Checked on 2026-12-27 with opencode 2.4.4 (source: `~/projects/github.com/anomal
 - Golden images: `crates/display-turzx/tests/golden/` and `crates/display-ultrawide/tests/golden/` (software Vulkan, package
   `mesa-vulkan-drivers`). After an intended change run the `render` tests with `UPDATE_GOLDEN=1` and look at the images;
   `README.md` shows some of them. `Offscreen` can also click, scroll and read the clipboard.
-- Don't use the pixel mascot of the USB screen on the monitor: it is Anthropic artwork.
+- The pixel mascot of the USB screen (`MASCOT`) is our own since 2026-12-29. Don't bring back the earlier one, traced from the
+  Claude Code banner: it is Anthropic artwork and must not be redistributed.
 - Never put prompt or response text into state, logs or the screen. Only titles, names and numbers.

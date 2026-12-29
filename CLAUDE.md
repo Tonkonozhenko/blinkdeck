@@ -4,7 +4,8 @@ One program (`blinkdeck`) that shows Claude Code and opencode session activity o
 screen (`run turzx`) and on a Waveshare 8.8" 1920x480 HDMI monitor (`run ultrawide`).
 See README.md for install and usage, `openspec/specs/` for the current behaviour.
 
-- Why there is one program for two displays, and what is left to check on the PC: `openspec/changes/one-cli-for-two-displays/`.
+- Why there is one program for two displays: `openspec/changes/archive/2026-12-29-one-cli-for-two-displays/`. Archived with checks on
+  the PC still open: its tasks 3.3 and 3.4, and tasks 5.2 and 5.3 of `2026-12-29-add-opencode-support/`.
   Changes from before the rename to `blinkdeck` (2026-12-29) use earlier program names. Their capability `activity-display` is
   now `turzx-display` or, in `claude-ultrawide-dashboard` and `interactive-sessions`, `ultrawide-display`;
   `claude-activity-tracking` is `activity-tracking`.
@@ -178,7 +179,7 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
 ### opencode
 
 Checked on 2026-12-27 with opencode 2.4.4 (source: `~/projects/github.com/anomalyco/opencode`, tag `v2.4.4`). Reasons are in
-`openspec/changes/add-opencode-support/design.md` (under `archive/` later).
+`openspec/changes/archive/2026-12-29-add-opencode-support/design.md`.
 
 - One server process hosts many sessions, and IDEs start servers of their own (`opencode serve --port 0`). So a pid does not
   identify a session, and `close` and the stop button must never signal one (`Harness::own_process`).

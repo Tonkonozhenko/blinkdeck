@@ -130,28 +130,6 @@ The system SHALL refresh live values (clock, elapsed times, states) at least eve
 - **WHEN** nothing but the clock changed since the last frame
 - **THEN** only the header region is sent to the screen
 
-### Requirement: Configurable behavior
-The system SHALL read an optional user configuration file covering:
-- serial port
-- normal, dim and blink brightness
-- screen orientation (normal or rotated 180°)
-- panel colour correction (`panel_saturation`)
-- idle timeout, blink resume delay and blink limit
-- idle threshold for sessions
-- dormant threshold for sessions (`dormant_after`, 0 = off)
-- maximum recent sessions
-- whether to show cost
-
-Missing keys SHALL use defaults.
-
-#### Scenario: Hide cost
-- **WHEN** the config sets cost display off
-- **THEN** no USD amounts appear on any screen
-
-#### Scenario: Custom dormant threshold
-- **WHEN** the config sets `dormant_after` to 2 hours
-- **THEN** a session waiting for input for 90 minutes still has a card, and one waiting for 3 hours is shown only in the dormant line
-
 ### Requirement: Clean shutdown
 On stop, the system SHALL clear the screen or turn it off, so it does not keep showing stale state.
 
@@ -195,7 +173,7 @@ A live session under Claude Code Remote Control SHALL show a remote icon before 
 The system SHALL boost the saturation of the pixels it sends to the screen, so colours such as the Claude accent look on the panel as saturated as in the rendered screenshots. The correction SHALL apply only to the pixels sent to the device; rendered images and screenshots SHALL stay unchanged. A neutral setting SHALL send the rendered values unchanged.
 
 #### Scenario: Accent colour on the panel
-- **WHEN** the dashboard is shown with `panel_saturation` set to the factor picked for this panel
+- **WHEN** the dashboard is shown with `turzx.saturation` set to the factor picked for this panel
 - **THEN** the mascot and "CLAUDE" wordmark on the panel look as saturated as in `blinkdeck render turzx --demo` output viewed on a monitor
 
 #### Scenario: Greys are preserved
@@ -203,11 +181,11 @@ The system SHALL boost the saturation of the pixels it sends to the screen, so c
 - **THEN** the value sent to the screen is the same as without correction
 
 #### Scenario: Neutral setting
-- **WHEN** the config sets `panel_saturation = 1.0`
+- **WHEN** `[turzx]` sets `saturation = 1.0`
 - **THEN** every pixel is sent as the plain RGB565 truncation of the rendered colour
 
 #### Scenario: Screenshots unaffected
-- **WHEN** a screenshot is rendered with any `panel_saturation`
+- **WHEN** a screenshot is rendered with any `turzx.saturation`
 - **THEN** it is identical to the one rendered with the neutral setting
 
 ### Requirement: Screen off during system sleep
@@ -276,3 +254,21 @@ Dormant sessions SHALL NOT get a card and SHALL NOT count in the header counters
 #### Scenario: Dormant line with overflow
 - **WHEN** there are more live sessions than slots and 1 dormant session
 - **THEN** the last slot shows "+N more · 1 dormant", where N counts only the live sessions not shown
+
+### Requirement: Harness label
+The card of a live opencode session SHALL show the label "opencode" on its meta line, also in privacy mode. Compact rows and Claude Code sessions SHALL NOT show a label. If the line is too narrow, the model name SHALL be shortened before the label.
+
+#### Scenario: Card of an opencode session
+- **WHEN** a live opencode session is shown as a card
+- **THEN** its meta line has the label "opencode"
+
+#### Scenario: Only Claude Code
+- **WHEN** all sessions are Claude Code sessions
+- **THEN** the screen looks the same as without opencode support
+
+### Requirement: Latency for opencode sessions
+A state change of an opencode session SHALL reach the screen as fast as the hook event of a Claude Code session, counted from when it was recorded.
+
+#### Scenario: Permission prompt in opencode
+- **WHEN** opencode asks for permission in a session whose card stays in the same slot
+- **THEN** the card shows "PERMISSION" within 300 ms after it was recorded

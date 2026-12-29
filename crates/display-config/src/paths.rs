@@ -45,6 +45,19 @@ pub fn claude_dir() -> PathBuf {
     home().join(".claude")
 }
 
+/// Sessions recorded by the plugin for opencode.
+pub fn opencode_sessions_dir() -> PathBuf {
+    state_dir().join("opencode")
+}
+
+/// opencode's own configuration: `$OPENCODE_CONFIG_DIR`, else `$XDG_CONFIG_HOME/opencode`.
+pub fn opencode_dir() -> PathBuf {
+    match std::env::var_os("OPENCODE_CONFIG_DIR") {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => xdg("XDG_CONFIG_HOME", ".config").join("opencode"),
+    }
+}
+
 /// Expand a leading `~/`.
 pub fn expand_user(p: &str) -> PathBuf {
     match p.strip_prefix("~/") {

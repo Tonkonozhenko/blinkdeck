@@ -119,6 +119,13 @@ impl Config {
             .parent()
             .map_or_else(paths::models_dir, |d| d.join("models"))
     }
+    /// Sessions recorded by the plugin for opencode: `opencode/` next to `limits_file`, which by
+    /// default is `paths::opencode_sessions_dir()`.
+    pub fn opencode_sessions_dir(&self) -> PathBuf {
+        self.limits_file
+            .parent()
+            .map_or_else(paths::opencode_sessions_dir, |d| d.join("opencode"))
+    }
     pub fn sessions_dir(&self) -> PathBuf {
         self.claude_dir.join("sessions")
     }
@@ -147,7 +154,8 @@ impl Config {
             Box::new(read_registry),
         )
         .with_limits(&self.limits_file)
-        .with_models(self.models_dir());
+        .with_models(self.models_dir())
+        .with_opencode(self.opencode_sessions_dir());
         tracker.idle_threshold = self.session_idle_threshold;
         tracker.dormant_after = self.dormant_after;
         tracker.recent_max = self.recent_max;

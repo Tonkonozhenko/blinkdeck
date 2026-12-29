@@ -158,7 +158,7 @@ pub struct Engine {
 impl Engine {
     pub fn new(cfg: Config, input: InputActivity, actions: Receiver<Action>) -> Engine {
         let mut tracker = cfg.tracker();
-        tracker.sweep_models(wall_clock());
+        tracker.sweep(wall_clock());
         // from the start: restores who is waiting after a restart
         let tail = EventTail::new(PathBuf::from(&cfg.events_file), true);
         Engine {
@@ -177,7 +177,9 @@ impl Engine {
     fn view(&mut self) -> View {
         let now = wall_clock();
         let fresh = match &self.snapshot {
-            Some((_, taken)) => taken.elapsed() < SNAPSHOT_EVERY && !self.tail.has_new(),
+            Some((_, taken)) => {
+                taken.elapsed() < SNAPSHOT_EVERY && !self.tail.has_new() && !self.tracker.has_new()
+            }
             None => false,
         };
         if !fresh {

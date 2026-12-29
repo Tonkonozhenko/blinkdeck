@@ -40,7 +40,7 @@ fn wait_for(file: &Path, limit: Duration, wanted: impl Fn([u8; 3]) -> bool) -> D
 }
 
 #[test]
-fn hook_event_changes_the_picture_at_once_and_sigterm_ends_the_program() {
+fn events_change_the_picture_at_once_and_sigterm_ends_the_program() {
     let dir = tempfile::tempdir().unwrap();
     let path = |name: &str| dir.path().join(name);
     // a session that belongs to this test process
@@ -93,6 +93,24 @@ fn hook_event_changes_the_picture_at_once_and_sigterm_ends_the_program() {
     let blue = |[r, _, b]: [u8; 3]| b > 50 && r < 40;
     let red = |[r, _, b]: [u8; 3]| r > 120 && b < 60;
     wait_for(&path("out.png"), Duration::from_secs(20), blue);
+
+    // an opencode session needs permission, as its plugin records it, and then is over
+    let state = path("claude-external-display/opencode");
+    std::fs::create_dir_all(&state).unwrap();
+    let record = |ended: bool| {
+        let session = serde_json::json!({
+            "version": 1, "session_id": "ses_1", "pid": pid, "proc_start": start, "cwd": "/p/shop",
+            "state": "needs-permission", "since": now / 1000, "ended": ended,
+        });
+        std::fs::write(state.join("new.tmp"), session.to_string()).unwrap();
+        std::fs::rename(state.join("new.tmp"), state.join("ses_1.json")).unwrap();
+    };
+    record(false);
+    let took = wait_for(&path("out.png"), Duration::from_secs(5), red);
+    println!("opencode drawn after {took:?}");
+    assert!(took < Duration::from_millis(200), "{took:?}");
+    record(true);
+    wait_for(&path("out.png"), Duration::from_secs(5), blue);
 
     let mut hook = program(&["hook"]).stdin(Stdio::piped()).spawn().unwrap();
     let event = br#"{"session_id":"s1","hook_event_name":"PermissionRequest","tool_name":"Bash"}"#;

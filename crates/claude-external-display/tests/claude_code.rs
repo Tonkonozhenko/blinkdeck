@@ -190,7 +190,10 @@ mod install {
             .arg("--config")
             .arg(dir.join("config.toml"))
             .args(args)
-            .env("HOME", dir) // never the real settings
+            // never the real settings
+            .env("HOME", dir)
+            .env_remove("XDG_CONFIG_HOME")
+            .env_remove("OPENCODE_CONFIG_DIR")
             .output()
             .unwrap()
     }

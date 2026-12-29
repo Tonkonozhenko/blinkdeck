@@ -6,7 +6,7 @@ use chrono::{Local, NaiveDate, TimeZone};
 
 use super::renderer::{RenderOptions, Renderer};
 use claude_activity::model::{
-    ActivitySnapshot, DailyTotals, LimitWindow, PlanLimits, RecentSession, Session,
+    ActivitySnapshot, DailyTotals, Harness, LimitWindow, PlanLimits, RecentSession, Session,
     SessionState as S, Usage,
 };
 
@@ -38,6 +38,7 @@ pub fn session(
     let now = now();
     Session {
         session_id: sid.into(),
+        harness: Harness::ClaudeCode,
         pid: 1,
         title: title.into(),
         project: project.into(),
@@ -68,6 +69,7 @@ fn recent() -> Vec<RecentSession> {
     let now = now();
     let r = |id: &str, title: &str, project: &str, start: f64, end: f64, cost: f64| RecentSession {
         session_id: id.into(),
+        harness: Harness::ClaudeCode,
         title: title.into(),
         project: project.into(),
         started_at: start,

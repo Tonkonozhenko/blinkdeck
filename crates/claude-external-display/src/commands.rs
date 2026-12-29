@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use claude_activity::claude::registry::read_registry;
 use claude_activity::close;
 use claude_activity::hooks_install::{self, Program};
-use claude_activity::model::Session;
+use claude_activity::model::{Harness, Session};
+use claude_activity::opencode::install as opencode;
 use claude_activity::tracker::wall_clock;
-use display_config::Config;
+use display_config::{Config, paths};
 use display_ultrawide_core::format;
 
 pub const PROGRAM: Program = Program {
@@ -34,11 +35,15 @@ pub fn close(cfg: &Config, target: Option<&str>, force: bool, dormant: bool) -> 
         }
     };
     let targets: Vec<&Session> = if dormant {
-        if snap.dormant.is_empty() {
+        let all = snap.dormant.iter();
+        let (own, shared): (Vec<_>, Vec<_>) = all.partition(|s| s.harness.own_process());
+        if !shared.is_empty() {
+            let n = shared.len();
+            println!("{n} dormant opencode session(s) left alone: end them in opencode");
+        } else if own.is_empty() {
             println!("no dormant sessions");
-            return Ok(());
         }
-        snap.dormant.iter().collect()
+        own
     } else {
         let all: Vec<&Session> = snap.live.iter().chain(&snap.dormant).collect();
         let Some(target) = target else {
@@ -137,7 +142,9 @@ pub fn status(cfg: &Config, json: bool) -> Result {
         }
     }
     for r in &snap.recent {
-        println!("recent: {:20} {}", r.project, r.title);
+        let harness = r.harness.label().map(|l| format!("[{l}] "));
+        let harness = harness.unwrap_or_default();
+        println!("recent: {:20} {harness}{}", r.project, r.title);
     }
     Ok(())
 }
@@ -146,7 +153,52 @@ fn settings_file(cfg: &Config) -> PathBuf {
     cfg.claude_dir.join("settings.json")
 }
 
-pub fn install_hooks(cfg: &Config, command: Option<String>, no_statusline: bool) -> Result {
+/// `only`, or whatever has a configuration directory.
+fn harnesses(cfg: &Config, only: Option<Harness>) -> Vec<Harness> {
+    let set_up = |h: &Harness| match h {
+        Harness::ClaudeCode => cfg.claude_dir.is_dir(),
+        Harness::OpenCode => paths::opencode_dir().is_dir(),
+    };
+    match only {
+        Some(harness) => vec![harness],
+        None => [Harness::ClaudeCode, Harness::OpenCode]
+            .into_iter()
+            .filter(set_up)
+            .collect(),
+    }
+}
+
+pub fn install_hooks(
+    cfg: &Config,
+    only: Option<Harness>,
+    command: Option<String>,
+    no_statusline: bool,
+) -> Result {
+    let harnesses = harnesses(cfg, only);
+    if harnesses.is_empty() {
+        return Err(format!(
+            "neither Claude Code ({}) nor opencode ({}) is set up; --only connects one anyway",
+            cfg.claude_dir.display(),
+            paths::opencode_dir().display()
+        )
+        .into());
+    }
+    if harnesses.contains(&Harness::ClaudeCode) {
+        install_claude_code(cfg, command, no_statusline)?;
+    }
+    if harnesses.contains(&Harness::OpenCode) {
+        let dir = paths::opencode_dir();
+        if opencode::install(&dir, &PROGRAM, &paths::opencode_sessions_dir())? {
+            let file = opencode::plugin_file(&dir, &PROGRAM);
+            println!("connected to opencode by the plugin {}", file.display());
+        } else {
+            println!("opencode already connected");
+        }
+    }
+    Ok(())
+}
+
+fn install_claude_code(cfg: &Config, command: Option<String>, no_statusline: bool) -> Result {
     let command = command.unwrap_or_else(|| hooks_install::self_command(&PROGRAM, "hook"));
     let wrapper = (!no_statusline).then(|| hooks_install::self_command(&PROGRAM, "statusline"));
     let out = hooks_install::install(&settings_file(cfg), &PROGRAM, &command, wrapper.as_deref())?;
@@ -167,7 +219,22 @@ pub fn install_hooks(cfg: &Config, command: Option<String>, no_statusline: bool)
     Ok(())
 }
 
-pub fn uninstall_hooks(cfg: &Config) -> Result {
+pub fn uninstall_hooks(cfg: &Config, only: Option<Harness>) -> Result {
+    let harnesses = harnesses(cfg, only);
+    if harnesses.contains(&Harness::ClaudeCode) {
+        uninstall_claude_code(cfg)?;
+    }
+    if harnesses.contains(&Harness::OpenCode) {
+        if opencode::uninstall(&paths::opencode_dir(), &PROGRAM)? {
+            println!("removed the opencode plugin");
+        } else {
+            println!("opencode was not connected");
+        }
+    }
+    Ok(())
+}
+
+fn uninstall_claude_code(cfg: &Config) -> Result {
     let out = hooks_install::uninstall(&settings_file(cfg), &PROGRAM)?;
     println!("removed {} hook entries", out.hooks);
     if out.statusline {

@@ -43,6 +43,30 @@ impl SessionState {
 }
 
 /// Usage counters for one session (from the transcript).
+/// The program that runs a session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+pub enum Harness {
+    #[serde(rename = "claude-code")]
+    ClaudeCode,
+    #[serde(rename = "opencode")]
+    OpenCode,
+}
+
+impl Harness {
+    /// Shown with the session; Claude Code is the normal case and has none.
+    pub fn label(self) -> Option<&'static str> {
+        match self {
+            Harness::ClaudeCode => None,
+            Harness::OpenCode => Some("opencode"),
+        }
+    }
+
+    /// Each session has a process of its own, so ending the process ends just that session.
+    pub fn own_process(self) -> bool {
+        self == Harness::ClaudeCode
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Usage {
     pub cost_usd: f64,
@@ -55,6 +79,7 @@ pub struct Usage {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Session {
     pub session_id: String,
+    pub harness: Harness,
     pub pid: i64,
     pub title: String,
     pub project: String,
@@ -99,6 +124,7 @@ impl Session {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RecentSession {
     pub session_id: String,
+    pub harness: Harness,
     pub title: String,
     pub project: String,
     pub started_at: f64,
@@ -116,6 +142,7 @@ impl RecentSession {
 #[derive(Debug, Clone, PartialEq)]
 pub struct DaySession {
     pub session_id: String,
+    pub harness: Harness,
     pub title: String,
     pub project: String,
     /// The directory in which the session can be resumed.
@@ -249,6 +276,7 @@ pub(crate) mod tests {
     pub fn mk(sid: &str, state: SessionState, started: f64, since: f64) -> Session {
         Session {
             session_id: sid.into(),
+            harness: Harness::ClaudeCode,
             pid: 1,
             title: sid.into(),
             project: "p".into(),

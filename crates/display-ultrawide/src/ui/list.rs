@@ -131,6 +131,7 @@ impl Paint {
                     .flex_1()
                     .font_weight(theme::BOLD),
             )
+            .children(s.harness.map(|h| self.text(h, theme::MUTED).flex_none()))
             .child(project)
             .children(s.cost.clone().map(|cost| right(96.0, cost, theme::MUTED)))
             .child(right(64.0, s.time.clone(), theme::TEXT))

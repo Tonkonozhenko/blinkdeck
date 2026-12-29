@@ -6,7 +6,7 @@
 
 use std::path::PathBuf;
 
-use claude_activity::model::{ActivitySnapshot, SessionState};
+use claude_activity::model::{ActivitySnapshot, Harness, SessionState};
 use display_turzx::render::demo::{scenario, session};
 use display_turzx::render::renderer::{RenderOptions, Renderer};
 use display_turzx::render::theme as th;
@@ -259,6 +259,25 @@ fn experiment_tag_ends_card_meta_line() {
     });
     assert!(private.meta(s).ends_with(" · EXP"));
     check("card-experiment", &r().dashboard(&snap, true, false));
+}
+
+#[test]
+fn harness_label_stays_on_cards_with_long_texts() {
+    let mut snap = scenario("dashboard");
+    for s in &mut snap.live[..2] {
+        s.harness = Harness::OpenCode;
+        s.model = Some("qwen3.8-flash-next-custom-sc117-iq3-s".into());
+    }
+    snap.live[0].state = SessionState::NeedsPermission;
+    snap.live[0].detail = Some("shell".into());
+    snap.live[1].project = "a-repository-with-a-remarkably-long-name-that-goes-on-and-on".into();
+    assert!(r().meta(&snap.live[0]).ends_with("shell · opencode"));
+    let private = Renderer::new(RenderOptions {
+        show_cost: true,
+        privacy: true,
+    });
+    assert!(private.meta(&snap.live[0]).ends_with(" · opencode"));
+    check("opencode", &r().dashboard(&snap, true, false));
 }
 
 #[test]

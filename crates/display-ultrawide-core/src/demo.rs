@@ -2,8 +2,8 @@
 
 use chrono::{Local, NaiveDate, TimeZone};
 use claude_activity::model::{
-    ActivitySnapshot, DailyTotals, DaySession, LimitWindow, PlanLimits, RecentSession, Session,
-    SessionState, Usage,
+    ActivitySnapshot, DailyTotals, DaySession, Harness, LimitWindow, PlanLimits, RecentSession,
+    Session, SessionState, Usage,
 };
 
 use crate::view::{Days, Interaction, View};
@@ -54,6 +54,7 @@ fn session(
     Session {
         // unique, and without the title, which privacy mode hides
         session_id: format!("{project}-{}", title.len()),
+        harness: Harness::ClaudeCode,
         pid: 1,
         title: title.into(),
         project: project.into(),
@@ -81,6 +82,7 @@ fn session(
 fn finished(title: &str, project: &str, ended_at: f64, minutes: f64, cost: f64) -> RecentSession {
     RecentSession {
         session_id: title.into(),
+        harness: Harness::ClaudeCode,
         title: title.into(),
         project: project.into(),
         started_at: ended_at - minutes * MIN,
@@ -93,6 +95,7 @@ fn finished(title: &str, project: &str, ended_at: f64, minutes: f64, cost: f64) 
 pub fn days(with_yesterday: bool) -> Days {
     let day = |title: &str, project: &str, last_activity, cost_usd| DaySession {
         session_id: "7f3c2a10-5b7e-4c55-9d0e-3f1f6a2b9c84".into(),
+        harness: Harness::ClaudeCode,
         title: title.into(),
         project: project.into(),
         resume_dir: Some(format!("/home/u/projects/{project}")),

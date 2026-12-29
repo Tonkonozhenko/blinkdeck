@@ -104,7 +104,8 @@ impl<D: Display> Daemon<D> {
             self.tracker.apply_events(&events);
         }
         let mono = (self.mono)();
-        if self.snap.is_none() || !events.is_empty() || mono - self.snap_at >= SNAPSHOT_EVERY {
+        let news = !events.is_empty() || self.tracker.has_new();
+        if self.snap.is_none() || news || mono - self.snap_at >= SNAPSHOT_EVERY {
             self.snap = Some(self.tracker.snapshot(now));
             self.snap_at = mono;
         }
@@ -124,6 +125,11 @@ impl<D: Display> Daemon<D> {
             self.push(img, frame.brightness, mono);
         }
         frame
+    }
+
+    /// Something was recorded that the last snapshot lacks.
+    fn has_new(&self) -> bool {
+        self.tail.has_new() || self.tracker.has_new()
     }
 
     /// Follow system sleep: turn the screen off before it, redraw everything after it.
@@ -226,7 +232,7 @@ impl<D: Display> Daemon<D> {
                 self.brightness = Some(brightness);
             }
             for (i, batch) in batches.iter().enumerate() {
-                if i > 0 && (self.sleep_requested() || may_preempt && self.tail.has_new()) {
+                if i > 0 && (self.sleep_requested() || may_preempt && self.has_new()) {
                     return Ok(false);
                 }
                 self.display.show_many(&img, batch)?;
@@ -273,7 +279,7 @@ impl<D: Display> Daemon<D> {
 /// The daemon as `run turzx` builds it, on any display.
 pub fn build<D: Display>(cfg: &Config, display: D) -> Daemon<D> {
     let mut tracker = cfg.tracker();
-    tracker.sweep_models(wall_clock());
+    tracker.sweep(wall_clock());
     // replay from the start: restores attention state after a restart
     let tail = EventTail::new(&cfg.events_file, true);
     Daemon::new(
@@ -325,7 +331,7 @@ pub fn run<D: Display>(mut daemon: Daemon<D>) -> std::io::Result<()> {
         let until = Instant::now() + left;
         while !stop.load(Ordering::Relaxed)
             && Instant::now() < until
-            && !daemon.tail.has_new()
+            && !daemon.has_new()
             && daemon.sleep_requested() == daemon.asleep
         {
             std::thread::sleep(POLL.min(until - Instant::now()));
@@ -430,7 +436,8 @@ mod tests {
                 cfg.sessions_dir(),
                 cfg.projects_dir(),
                 Box::new(move |_| r.borrow().clone()),
-            );
+            )
+            .with_opencode(cfg.opencode_sessions_dir());
             let tail = EventTail::new(&cfg.events_file, false);
             let mut daemon = Daemon::new(cfg.clone(), display, tracker, tail, input, None);
             daemon.mono = clock.clock();
@@ -649,6 +656,28 @@ mod tests {
         let want = env.daemon.renderer.dashboard(snap, false, false);
         let want_on = env.daemon.renderer.dashboard(snap, true, true);
         assert!(*shown == want || *shown == want_on);
+    }
+
+    #[test]
+    fn opencode_permission_prompt_is_noticed_between_snapshots() {
+        let mut env = Env::new(None, TestClock::at(t0()));
+        env.daemon.step(t0());
+        assert!(!env.daemon.has_new());
+        let pid = std::process::id();
+        let record = json!({"version": 1, "session_id": "ses_1", "pid": pid, "cwd": "/p/shop",
+                            "state": "needs-permission", "detail": "shell", "since": t0()});
+        let dir = env.cfg.opencode_sessions_dir();
+        std::fs::create_dir(&dir).unwrap();
+        std::fs::write(dir.join("ses_1.json"), record.to_string()).unwrap();
+        // what ends the wait between two steps, without waiting for the next snapshot
+        assert!(env.daemon.has_new());
+        env.daemon.step(t0());
+        let first = &env.daemon.snap.as_ref().unwrap().live[0];
+        assert_eq!(
+            (first.session_id.as_str(), first.attention()),
+            ("ses_1", true)
+        );
+        assert!(Some(&env.daemon.display.frame) == env.daemon.shadow.as_ref());
     }
 
     #[test]

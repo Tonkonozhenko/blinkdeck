@@ -103,6 +103,8 @@ pub struct SessionRow {
     pub state: RowState,
     pub label: &'static str,
     pub title: String,
+    /// Named unless it is Claude Code.
+    pub harness: Option<&'static str>,
     pub project: String,
     pub cost: Option<String>,
     /// Time of the last activity.
@@ -190,6 +192,10 @@ pub struct SessionTile {
     pub icon: StateIcon,
     pub label: &'static str,
     pub detail: Option<String>,
+    /// Named unless it is Claude Code.
+    pub harness: Option<&'static str>,
+    /// Offer the button that stops the session.
+    pub can_stop: bool,
     pub remote: bool,
     pub experiment: bool,
     pub title: String,
@@ -386,10 +392,11 @@ impl SessionRow {
             state,
             label,
             title: title(&s.title, &s.project, cfg),
+            harness: s.harness.label(),
             project: s.project.clone(),
             cost: cost(s.cost_usd, cfg),
             time: format::local(s.last_activity, "%H:%M"),
-            command: format::resume_command(s.resume_dir.as_deref(), &s.session_id),
+            command: format::resume_command(s.harness, s.resume_dir.as_deref(), &s.session_id),
         }
     }
 }
@@ -440,6 +447,8 @@ impl SessionTile {
             detail: detail.filter(|_| stop == Stop::Offered),
             session_id: s.session_id.clone(),
             stop,
+            harness: s.harness.label(),
+            can_stop: s.harness.own_process(),
             remote: s.remote,
             experiment: s.experiment,
             title: title(&s.title, &s.project, cfg),

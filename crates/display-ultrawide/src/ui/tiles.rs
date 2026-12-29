@@ -1,5 +1,6 @@
 //! The tiles of the session area.
 
+use display_ultrawide_core::format::Family;
 use display_ultrawide_core::view::{Grid, ModelName, SessionTile, Stop, Tile};
 use gpui::prelude::FluentBuilder as _;
 use gpui::{AnyElement, Div, ParentElement, SharedString, Styled, div, px, relative};
@@ -14,6 +15,8 @@ const STOP_HEIGHT: f32 = 44.0;
 const DETAIL_ICON: f32 = 24.0;
 /// Between such an icon and its text.
 const DETAIL_GAP: f32 = 5.0;
+/// Of a model name that can be cut, with its icon.
+const MODEL_MIN: f32 = 110.0;
 /// Line height of the large numbers, relative to their size.
 const NUMBER_LINE: f32 = 0.9;
 /// Distance from the bottom of such a line to its baseline, relative to the size: ascent 0.9 and
@@ -52,6 +55,11 @@ impl Paint {
                     .flex_none()
                     .child(self.icon(assets::EXPERIMENT, 23.0, color))
                     .child(self.text("EXP", color))
+            }))
+            .children(s.harness.map(|h| {
+                self.text(h, colors.details)
+                    .flex_none()
+                    .font_weight(theme::MEDIUM)
             }));
         let parts = s.elapsed.iter().map(|(n, unit)| {
             let number = self.number(
@@ -108,7 +116,8 @@ impl Paint {
         } else {
             details
         };
-        let stop = matches!(s.stop, Stop::Offered | Stop::Failed).then(|| {
+        let offered = s.can_stop && matches!(s.stop, Stop::Offered | Stop::Failed);
+        let stop = offered.then(|| {
             let button = div()
                 .flex()
                 .w_full()
@@ -290,7 +299,8 @@ impl Paint {
             .font_weight(theme::BOLD)
     }
 
-    /// The line of details, starting with the project, the only part that may be cut.
+    /// The line of details, starting with the project. Only that and the name of a model of an
+    /// unknown family, which can be any text, may be cut.
     fn details(self, project: &str, colors: &TileColors, sizes: &TileSizes) -> Div {
         row(sizes.details_gap)
             .min_w_0()
@@ -315,6 +325,15 @@ impl Paint {
         if !model.mismatch {
             let color = colors.accent(theme::family(model.family));
             let icon = assets::family(model.family);
+            if model.family == Family::Other {
+                let mut detail = row(DETAIL_GAP)
+                    .min_w(px(MODEL_MIN))
+                    .child(self.icon(icon, DETAIL_ICON, color))
+                    .child(self.cut_text(model.text.clone(), colors.details));
+                // gives way long before the project does
+                detail.style().flex_shrink = Some(100.0);
+                return detail;
+            }
             return self.detail(icon, color, model.text.clone(), colors.details);
         }
         // a chip that also stands out on a tile filled with amber

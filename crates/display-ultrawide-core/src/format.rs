@@ -1,6 +1,7 @@
 //! Texts for the screen.
 
 use chrono::{DateTime, Local, TimeZone};
+use claude_activity::model::Harness;
 
 /// `U+2212`, as wide as the plus sign.
 const MINUS: char = '\u{2212}';
@@ -56,13 +57,17 @@ pub fn removed(lines: u64) -> String {
     format!("{MINUS}{}", compact(lines))
 }
 
-/// The shell command that continues a session in the directory where Claude Code finds it.
-pub fn resume_command(dir: Option<&str>, session_id: &str) -> String {
+/// The shell command that continues a session in the directory where its harness finds it.
+pub fn resume_command(harness: Harness, dir: Option<&str>, session_id: &str) -> String {
     let quote = |s| shlex::try_quote(s).ok();
     let id = quote(session_id).unwrap_or_default();
+    let resume = match harness {
+        Harness::ClaudeCode => format!("claude --resume {id}"),
+        Harness::OpenCode => format!("opencode --session {id}"),
+    };
     match dir.and_then(quote) {
-        Some(dir) => format!("cd {dir} && claude --resume {id}"),
-        None => format!("claude --resume {id}"),
+        Some(dir) => format!("cd {dir} && {resume}"),
+        None => resume,
     }
 }
 
@@ -140,15 +145,20 @@ mod tests {
 
     #[test]
     fn resume_command_quotes_the_directory() {
-        let words = |dir| shlex::split(&resume_command(Some(dir), "7f3c")).unwrap();
+        let claude = Harness::ClaudeCode;
+        let words = |dir| shlex::split(&resume_command(claude, Some(dir), "7f3c")).unwrap();
         for dir in ["/home/u/shop", "/home/u/my shop", "/home/u/it's $HOME"] {
             assert_eq!(words(dir), ["cd", dir, "&&", "claude", "--resume", "7f3c"]);
         }
         assert_eq!(
-            resume_command(Some("/home/u/shop"), "7f3c"),
+            resume_command(claude, Some("/home/u/shop"), "7f3c"),
             "cd /home/u/shop && claude --resume 7f3c"
         );
-        assert_eq!(resume_command(None, "7f3c"), "claude --resume 7f3c");
+        assert_eq!(resume_command(claude, None, "7f3c"), "claude --resume 7f3c");
+        assert_eq!(
+            resume_command(Harness::OpenCode, Some("/home/u/shop"), "ses_7f3c"),
+            "cd /home/u/shop && opencode --session ses_7f3c"
+        );
     }
 
     #[test]

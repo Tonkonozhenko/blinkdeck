@@ -50,9 +50,17 @@ pub fn pick<'a>(sessions: &[&'a Session], target: &str) -> Pick<'a> {
     }
 }
 
-/// Why `s` must not be closed, if it must not: it is working or needs permission and
-/// `force` is off.
+/// Why `s` must not be closed, if it must not: its process can run other sessions, or it is
+/// working or needs permission and `force` is off.
 pub fn refusal(s: &Session, force: bool) -> Option<String> {
+    if !s.harness.own_process() {
+        let harness = s.harness.label().unwrap_or_default();
+        return Some(format!(
+            "{} is an {harness} session: its server (pid {}) can run other sessions too; \
+             end it in {harness}",
+            s.project, s.pid
+        ));
+    }
     let busy = matches!(
         s.state,
         SessionState::Working | SessionState::NeedsPermission
@@ -114,10 +122,13 @@ pub fn terminate(pid: i64, proc_start: Option<&str>, wait: Duration) -> Outcome 
     }
 }
 
-/// One line per session for listings: pid, project, state, title.
+/// One line per session for listings: pid, project, state, harness unless Claude Code, title.
 pub fn describe(s: &Session, dormant: bool) -> String {
     let state = if dormant { "dormant" } else { s.state.as_str() };
-    format!("{:>8}  {:20} {:17} {}", s.pid, s.project, state, s.title)
+    let harness = s.harness.label().map(|l| format!("[{l}] "));
+    let harness = harness.unwrap_or_default();
+    let (pid, project, title) = (s.pid, &s.project, &s.title);
+    format!("{pid:>8}  {project:20} {state:17} {harness}{title}")
 }
 
 #[cfg(test)]
@@ -179,6 +190,11 @@ mod tests {
             assert_eq!(refusal(&s, false).is_some(), refused, "{state:?}");
             assert!(refusal(&s, true).is_none());
         }
+        // a shared process, whatever the state and even with --force
+        let mut shared = sess("ses_1", 42, "p", SessionState::Idle);
+        shared.harness = crate::model::Harness::OpenCode;
+        assert!(refusal(&shared, true).unwrap().contains("other sessions"));
+        assert!(describe(&shared, false).ends_with("[opencode] ses_1"));
         let msg = refusal(&sess("s1", 42, "etl-jobs", SessionState::Working), false).unwrap();
         assert!(msg.contains("working") && msg.contains("--force"), "{msg}");
     }

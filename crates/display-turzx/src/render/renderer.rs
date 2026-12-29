@@ -74,6 +74,11 @@ pub const REMOTE_ICON: [&str; 9] = [
     ".#.........#.",
 ];
 
+/// Text size of a card's meta line.
+const META_SIZE: f32 = 15.0;
+/// A model name cut to less than this says nothing.
+const MODEL_MIN: f32 = 32.0;
+
 /// Warning triangle with a cut-out `!`, for a model mismatch on compact rows.
 pub const WARN_ICON: [&str; 9] = [
     ".....#.....",
@@ -564,13 +569,38 @@ impl Renderer {
         }
     }
 
-    fn meta_runs(&self, s: &Session) -> Vec<Run> {
+    /// The meta line for `max_w`. Only sessions with a harness label are fitted, so that the label at
+    /// the end stays visible: the model gives way first, then the project. Other lines are cut at the
+    /// end when drawn.
+    fn meta_runs(&self, s: &Session, max_w: f32) -> Vec<Run> {
+        let wide = |t: &str| width(Face::InterRegular, META_SIZE, t);
+        let fit = |t: &str, w: f32| truncate(Face::InterRegular, META_SIZE, t, w);
+        let label = s.harness.label();
+        let mut project = s.project.clone();
+        let mut model = s.model.as_deref().map(model_short);
+        let mut detail = s.detail.clone();
+        if let Some(label) = label {
+            detail = detail.map(|d| fit(&d, max_w * 0.4));
+            let sep = wide(" · ");
+            let fixed = wide(label) + detail.as_ref().map_or(0.0, |d| sep + wide(d));
+            let left = max_w - fixed;
+            let project_w = if self.opts.privacy {
+                0.0
+            } else {
+                wide(&project) + sep
+            };
+            model = model
+                .filter(|_| left - project_w - sep >= MODEL_MIN)
+                .map(|m| fit(&m, left - project_w - sep));
+            if project_w > left {
+                project = fit(&project, left - sep);
+            }
+        }
         let mut parts: Vec<Run> = Vec::new();
         if !self.opts.privacy {
-            parts.push(run(&s.project, th::project_color(&s.project)));
+            parts.push(run(project, th::project_color(&s.project)));
         }
-        if let Some(m) = &s.model {
-            let name = model_short(m);
+        if let Some(name) = model {
             if s.model_mismatch {
                 // the served model differs from the selected one
                 parts.push(run(format!("! {name}"), th::LIMIT_HIGH));
@@ -580,12 +610,15 @@ impl Renderer {
             }
         }
         // tool awaiting permission, "question", or running background tasks
-        if let Some(d) = &s.detail {
+        if let Some(d) = detail {
             parts.push(run(d, th::TEXT_PRIMARY));
         }
         // last, so a narrow card cuts it before the detail
         if s.experiment {
             parts.push(run("EXP", th::TEXT_MUTED));
+        }
+        if let Some(label) = label {
+            parts.push(run(label, th::TEXT_MUTED));
         }
         let mut runs = Vec::new();
         for (i, p) in parts.into_iter().enumerate() {
@@ -599,7 +632,10 @@ impl Renderer {
 
     /// Plain text of the card's meta line.
     pub fn meta(&self, s: &Session) -> String {
-        self.meta_runs(s).into_iter().map(|(t, _)| t).collect()
+        self.meta_runs(s, f32::INFINITY)
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect()
     }
 
     fn card(&self, c: &mut Canvas, s: &Session, y: f32, now: f64, borders: bool) {
@@ -642,9 +678,9 @@ impl Renderer {
             c,
             tx,
             y + 44.0,
-            &self.meta_runs(s),
+            &self.meta_runs(s, max_w),
             Face::InterRegular,
-            15.0,
+            META_SIZE,
             Some(max_w),
         );
     }

@@ -2,7 +2,7 @@
 
 # claude-external-display
 
-**A desk screen for your Claude Code sessions. It blinks when it's your turn.**
+**A desk screen for your Claude Code and opencode sessions. It blinks when it's your turn.**
 
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 [![Rust 1.101](https://img.shields.io/badge/rust-1.101-orange?logo=rust)](rust-toolchain.toml)
@@ -46,12 +46,17 @@ This replaces the separate programs `claude-turzx` and `claude-ultrawide`, see
 | hook events → `~/.local/state/claude-external-display/events.jsonl` | permission prompt, turn finished, prompt submitted |
 | `~/.claude/projects/*/<session>.jsonl` | titles, model, token usage, lines edited, Remote Control on/off |
 | status line input → `~/.local/state/claude-external-display/limits.json` and `models/` | plan usage: 5-hour and weekly % (Pro/Max/Ultra), selected model |
+| opencode plugin → `~/.local/state/claude-external-display/opencode/<session>.json` | opencode sessions: state, title, model, token usage and cost, lines edited |
 | keyboard/mouse idle time (Wayland `ext-idle-notify`, macOS `HIDIdleTime`) | stop blinking when you start typing |
 | systemd-logind `PrepareForSleep` | USB screen off before the computer sleeps |
 
 Everything stays on this machine. Prompt and response text is never shown, stored or logged, only titles, names and
-numbers. The cost is an estimate from token usage and API prices; once a session ends, the exact figure recorded by
-Claude Code replaces it.
+numbers. The cost of a Claude Code session is an estimate from token usage and API prices; once it ends, the exact figure
+recorded by Claude Code replaces it. For opencode it is the cost that opencode itself calculates.
+
+[opencode](https://opencode.ai) sessions carry the label "opencode" and are otherwise treated the same. This needs opencode 2.x
+(checked with 2.4.4). Sessions appear with their first turn after the plugin was installed. Plan usage, Remote Control,
+experiments and "another model than selected" exist for Claude Code only.
 
 IDE agent hosts can keep `claude` running after you close their tab or thread (PyCharm/GoLand Air keeps a detached
 `air-session` host, Zed keeps its agent adapter running). A session left waiting longer than `dormant_after` becomes
@@ -66,8 +71,11 @@ the fontconfig and xkbcommon headers (`libfontconfig-dev libxkbcommon-dev` on Ub
 ```sh
 git clone https://github.com/Tonkonozhenko/claude-external-display && cd claude-external-display
 cargo install --locked --path crates/claude-external-display   # -> ~/.cargo/bin/claude-external-display
-claude-external-display install-hooks      # connect to Claude Code, once for both displays
+claude-external-display install-hooks      # connect to Claude Code and opencode, once for both displays
 ```
+
+`install-hooks` connects whichever of the two is set up on this computer. To choose one, add `--only claude-code` or
+`--only opencode`; run it again if you start using the other one later.
 
 ### TURZX USB screen
 
@@ -134,18 +142,21 @@ claude-external-display close --dormant          # end all dormant sessions
 claude-external-display run turzx|ultrawide      # show the dashboard until stopped; -v logs debug messages
 claude-external-display run <display> --simulate out.png   # the same, drawn into a PNG file
 claude-external-display render <display> --demo -o out/    # the reference screens from sample data as PNG files
-claude-external-display install-hooks            # connect to Claude Code
-claude-external-display uninstall-hooks
+claude-external-display install-hooks            # connect to Claude Code and opencode, as far as set up
+claude-external-display uninstall-hooks          # both take --only claude-code|opencode
 ```
 
 `close` sends SIGTERM to the session's Claude Code process, waits up to 5 seconds and says whether it exited. It never
 sends a stronger signal. If the target matches several sessions, it lists them and closes none. A session that is working
 or needs permission is only closed with `--force`.
 
+opencode sessions are listed but never closed, not even with `--force`: one opencode server process can run many sessions,
+and ending it would end them all. End or archive them in opencode.
+
 `render` and `run --simulate` need no display. For `ultrawide` they need a GPU or a software Vulkan driver
 (`mesa-vulkan-drivers` on Ubuntu).
 
-`install-hooks` adds two things to `~/.claude/settings.json` and keeps everything else:
+For Claude Code, `install-hooks` adds two things to `~/.claude/settings.json` and keeps everything else:
 
 - a hook on seven events, which records the event's name, session id, time, notification type, tool name and end reason.
   Permission prompts are only visible with it
@@ -156,6 +167,11 @@ A copy of the old file is saved next to it as `settings.json.claude-external-dis
 changes nothing, unless the program has moved: then the paths are updated. The event log is moved to `events.jsonl.1` at
 2 MB and replaces the previous one, so it takes about 4 MB at most.
 
+For opencode it writes a single file, `~/.config/opencode/plugins/claude-external-display/index.js` (below
+`$OPENCODE_CONFIG_DIR` or `$XDG_CONFIG_HOME/opencode` if set), and leaves opencode's configuration alone. The plugin keeps one
+small file per session; those not used for a week are deleted when a display starts. A file of that name that this program did
+not write is neither overwritten nor deleted.
+
 ## Picking up a session
 
 On the monitor, click "N sessions". The list shows today's sessions, finished and dormant ones too, with the latest activity
@@ -165,14 +181,15 @@ first; the mouse wheel scrolls it, and "Show yesterday" is at its end. A click o
 cd /home/u/projects/web-shop && claude --resume 7f3c2a10-5b7e-4c55-9d0e-3f1f6a2b9c84
 ```
 
-to the clipboard. Nothing is started. The list closes with a second click on "N sessions", with its X, or after a minute in
+to the clipboard, for an opencode session `cd <directory> && opencode --session <id>`. Nothing is started. The list closes with a second click on "N sessions", with its X, or after a minute in
 which the mouse was not used on the dashboard.
 
 ## Stopping a session
 
 The cross on a tile of the monitor stops that session: its Claude Code process gets SIGTERM, as with `close`. The tile asks
 first, unless the session is idle and never got a reply. The question goes away after 10 seconds. If the process is still
-running after 5 seconds, the tile says "Could not stop"; the log has the reason.
+running after 5 seconds, the tile says "Could not stop"; the log has the reason. Tiles of opencode sessions have no cross, for
+the reason given under [Commands](#commands).
 
 ## Configuration
 
@@ -208,13 +225,14 @@ blink_low = 35
 ```
 
 `claude_dir`, `events_file` and `limits_file` override where Claude Code's files and our own state are read; the hook and
-the status line wrapper always write to the default place.
+the status line wrapper always write to the default place, and so does the opencode plugin. Its files are read from `opencode/`
+next to `limits_file`.
 
 ## Uninstall
 
 ```sh
 systemctl --user disable --now claude-external-display-turzx claude-external-display-ultrawide
-claude-external-display uninstall-hooks   # also restores the original status line command
+claude-external-display uninstall-hooks   # also restores the original status line command and removes the opencode plugin
 rm ~/.config/systemd/user/claude-external-display-*.service
 sudo rm /etc/udev/rules.d/60-turzx.rules && sudo udevadm control --reload
 cargo uninstall claude-external-display   # last, or the status line stops working
@@ -236,7 +254,7 @@ cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick the saturat
 | Crate | Folder | What it does |
 | --- | --- | --- |
 | `claude-external-display` | `crates/claude-external-display` | the program: commands |
-| `claude-activity` | `crates/claude-activity` | tracks sessions; hook, status line, closing sessions, blinking. Knows nothing of the displays |
+| `claude-activity` | `crates/claude-activity` | tracks sessions; hook, status line, opencode plugin, closing sessions, blinking. Knows nothing of the displays |
 | `display-config` | `crates/display-config` | configuration and default paths |
 | `input-idle` | `crates/input-idle` | when keyboard or mouse were last used |
 | `display-turzx` | `crates/display-turzx` | draws for the USB screen and keeps it up to date |
@@ -259,8 +277,8 @@ describe the hardware this software works with (nominative use), and their use i
 endorsement. The names `turzx` and `display-turzx` in the code refer to the compatible device and are not a claim to any
 trademark.
 
-Likewise, this project is not affiliated with, endorsed, sponsored or approved by Anthropic, PBC or any of its
-affiliates. "Claude", "Claude Code" and "Anthropic" are trademarks of Anthropic, PBC and are used only to describe the
+Likewise, this project is not affiliated with, endorsed, sponsored or approved by Anthropic, PBC or the makers
+of opencode, or any of their affiliates. "Claude", "Claude Code" and "Anthropic" are trademarks of Anthropic, PBC and are used only to describe the
 software whose activity this tool displays. The tool reads Claude Code's local files and uses its documented hook
 and status line interfaces; it does not modify Claude Code. The pixel mascot is Anthropic artwork, is not covered by
 this project's licence and is not licensed by Anthropic to this project (see `NOTICE`).

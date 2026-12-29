@@ -4,12 +4,13 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
+use claude_activity::model::Harness;
 use claude_activity::{hook, statusline};
 use display_config::{self as config, Config, paths};
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::prelude::*;
 
-/// Claude Code session activity on a TURZX 3.5" USB screen or a 1920x480 monitor.
+/// Claude Code and opencode session activity on a TURZX 3.5" USB screen or a 1920x480 monitor.
 #[derive(Parser)]
 #[command(version)]
 struct Cli {
@@ -30,6 +31,21 @@ enum Display {
     /// 1920x480 monitor (Wayland).
     #[cfg(target_os = "linux")]
     Ultrawide,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum HarnessArg {
+    ClaudeCode,
+    Opencode,
+}
+
+impl From<HarnessArg> for Harness {
+    fn from(arg: HarnessArg) -> Harness {
+        match arg {
+            HarnessArg::ClaudeCode => Harness::ClaudeCode,
+            HarnessArg::Opencode => Harness::OpenCode,
+        }
+    }
 }
 
 type AnyError = Box<dyn std::error::Error>;
@@ -95,8 +111,12 @@ enum Cmd {
         #[arg(short, long, value_name = "DIR")]
         out: PathBuf,
     },
-    /// Add our hooks and the status line wrapper to Claude Code's settings.json.
+    /// Connect to Claude Code (hooks and status line wrapper in settings.json) and to opencode
+    /// (plugin), as far as they are set up.
     InstallHooks {
+        /// Connect just this one, even if it is not set up yet.
+        #[arg(long, value_name = "HARNESS")]
+        only: Option<HarnessArg>,
         /// Hook command [default: this executable + " hook"].
         #[arg(long)]
         command: Option<String>,
@@ -104,8 +124,12 @@ enum Cmd {
         #[arg(long)]
         no_statusline: bool,
     },
-    /// Remove our hooks and status line wrapper.
-    UninstallHooks,
+    /// Remove our hooks, status line wrapper and opencode plugin.
+    UninstallHooks {
+        /// Disconnect just this one.
+        #[arg(long, value_name = "HARNESS")]
+        only: Option<HarnessArg>,
+    },
     /// Claude Code hook command: records one session event from stdin (always exits 0).
     Hook,
     /// Status line command: records plan usage, then runs the wrapped command.
@@ -178,10 +202,11 @@ fn main() -> ExitCode {
         } => commands::close(&cfg, target.as_deref(), force, dormant),
         Cmd::Render { display, out, .. } => display.render_demo(&cfg, &out),
         Cmd::InstallHooks {
+            only,
             command,
             no_statusline,
-        } => commands::install_hooks(&cfg, command, no_statusline),
-        Cmd::UninstallHooks => commands::uninstall_hooks(&cfg),
+        } => commands::install_hooks(&cfg, only.map(Into::into), command, no_statusline),
+        Cmd::UninstallHooks { only } => commands::uninstall_hooks(&cfg, only.map(Into::into)),
         Cmd::Hook | Cmd::Statusline { .. } => unreachable!("handled above"),
     };
     // NVIDIA's EGL library still logs while the process exits, when the subscriber's thread-local

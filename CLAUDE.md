@@ -1,6 +1,6 @@
 # claude-external-display
 
-One program (`claude-external-display`) that shows Claude Code session activity on a Turing/TURZX "UsbMonitor" 3.5" USB
+One program (`claude-external-display`) that shows Claude Code and opencode session activity on a Turing/TURZX "UsbMonitor" 3.5" USB
 screen (`run turzx`) and on a Waveshare 8.8" 1920x480 HDMI monitor (`run ultrawide`).
 See README.md for install and usage, `openspec/specs/` for the current behaviour.
 
@@ -176,6 +176,28 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
   - Zed's `claude-agent-acp` keeps one `claude` per thread, with stdin on a socket.
   - SIGTERM to the `claude` pid ended both cleanly: the Air host exited with code 0 and the registry file was
     removed.
+
+### opencode
+
+Checked on 2026-12-27 with opencode 2.4.4 (source: `~/projects/github.com/anomalyco/opencode`, tag `v2.4.4`). Reasons are in
+`openspec/changes/add-opencode-support/design.md` (under `archive/` later).
+
+- One server process hosts many sessions, and IDEs start servers of their own (`opencode serve --port 0`). So a pid does not
+  identify a session, and `close` and the stop button must never signal one (`Harness::own_process`).
+- Permission prompts and questions exist only as events in the server's memory, not in its database. That is why a plugin
+  inside the server records them (`crates/claude-activity/src/opencode/plugin.js`) instead of a reader of opencode's files.
+- The plugin runs once per location (directory) in each server and loads with the first turn there; creating a session through
+  the API alone does not load it. A server that was already running loaded a newly installed plugin without a restart.
+- Token counts: `input` leaves out the cache and `output` leaves out reasoning.
+- The state file format has a `version`, in `plugin.js` and `store.rs`. Raise both together; files of another version are
+  skipped. `plugin.js` has placeholders (`@PROGRAM@`, `@STATE_DIR@`), because this crate must not know the program's name.
+- `Store` notices changes by the directory's modification time, which advances only every few milliseconds; hence the second
+  look after `TIME_STEP`.
+- Tests: `crates/claude-activity/tests/opencode_plugin.rs` needs Node and skips itself without it. The one against a real
+  opencode, with a home of its own and a fake model, runs with
+  `cargo test --locked -p claude-activity --test opencode_plugin -- --ignored`. Run it after an opencode update.
+- Any test that runs `install-hooks` must set `HOME` and clear `XDG_CONFIG_HOME` and `OPENCODE_CONFIG_DIR`, or it writes into
+  the real configuration.
 
 ## Conventions
 

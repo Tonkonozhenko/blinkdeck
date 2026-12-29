@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use claude_activity::model::{ActivitySnapshot, SessionState};
+use claude_activity::model::{ActivitySnapshot, DaySession, Harness, SessionState};
 use display_config::Config;
 use display_ultrawide::engine::Action;
 use display_ultrawide::offscreen::Offscreen;
@@ -116,7 +116,28 @@ fn cases() -> Vec<(&'static str, View)> {
             .copied();
     }
     cases.push(("sessions-long", list(&days)));
+
+    for (name, screen) in [("opencode-wide", "attention"), ("opencode-narrow", "many")] {
+        let mut snap = demo::snapshot(screen);
+        for s in snap.live.iter_mut().step_by(2) {
+            s.harness = Harness::OpenCode;
+            // Claude Code only
+            (s.remote, s.experiment, s.model_mismatch) = (false, false, false);
+            s.model = Some("qwen3.8-flash-next-custom-sc117-iq3-s".into());
+        }
+        cases.push((name, view(&snap, &cfg)));
+    }
+    cases.push(("sessions-opencode", list(&opencode_days())));
     cases
+}
+
+/// The first of today's sessions is one of opencode.
+fn opencode_days() -> Days {
+    let mut days = demo::days(true);
+    let first: &mut DaySession = &mut days.today[0];
+    first.harness = Harness::OpenCode;
+    first.session_id = "ses_7f3c".into();
+    days
 }
 
 /// Everything at once: long texts, all markers, long times, a mismatch in every other tile.
@@ -254,6 +275,26 @@ fn clicks_ask_for_the_list_and_copy_the_command() {
     screen.actions();
     screen.click(1478.0, 38.0).unwrap();
     assert_eq!(screen.actions(), [Action::CloseList]);
+}
+
+#[test]
+fn opencode_sessions_resume_with_opencode_and_have_no_stop_button() {
+    fix_environment();
+    let days = opencode_days();
+    let mut screen = Offscreen::new(list(&days)).unwrap();
+    screen.click(300.0, 90.0).unwrap();
+    let dir = days.today[0].resume_dir.as_ref().unwrap();
+    let command = format!("cd {dir} && opencode --session ses_7f3c");
+    assert_eq!(screen.clipboard(), Some(command));
+
+    let mut snap = demo::snapshot("attention");
+    snap.live[1].harness = Harness::OpenCode;
+    let cfg = Config::default();
+    screen.show(view(&snap, &cfg)).unwrap();
+    screen.actions();
+    // where the second tile has its button otherwise
+    screen.click(812.0, 140.0).unwrap();
+    assert_eq!(screen.actions(), []);
 }
 
 #[test]

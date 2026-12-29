@@ -12,8 +12,9 @@ use crate::claude::registry::RegistryEntry;
 use crate::claude::selected::{SelectedModels, mismatch};
 use crate::claude::transcript::{TranscriptIndex, TranscriptInfo, mtime};
 use crate::model::{
-    ActivitySnapshot, DailyTotals, DaySession, RecentSession, Session, SessionState, Usage,
+    ActivitySnapshot, DailyTotals, DaySession, Harness, RecentSession, Session, SessionState, Usage,
 };
+use crate::opencode::store::{Record, Store};
 
 const PERMISSION_NOTIFICATIONS: &[&str] = &["permission_prompt"];
 const INPUT_NOTIFICATIONS: &[&str] = &[
@@ -26,8 +27,8 @@ const INPUT_NOTIFICATIONS: &[&str] = &[
 const QUESTION_TOOLS: &[&str] = &["AskUserQuestion"];
 /// Background tasks older than this are assumed finished (the notification may never come).
 const BG_TASK_MAX_AGE: f64 = 12.0 * 3600.0;
-/// Selected-model files older than this belong to sessions that ended long ago.
-const MODELS_MAX_AGE: f64 = 7.0 * 24.0 * 3600.0;
+/// Files about single sessions older than this belong to sessions that ended long ago.
+const FILES_MAX_AGE: f64 = 7.0 * 24.0 * 3600.0;
 /// Detail shown for a session that asks the user a question.
 pub const QUESTION: &str = "question";
 const RESUME_EVENTS: &[&str] = &[
@@ -138,6 +139,7 @@ pub struct Tracker {
     read_registry: RegistryFn,
     limits: Option<LimitsReader>,
     models: Option<SelectedModels>,
+    opencode: Option<Store>,
     hooks: HashMap<String, HookState>,
     tracks: HashMap<String, Track>,
     ended: HashMap<String, RecentSession>,
@@ -163,6 +165,7 @@ impl Tracker {
             read_registry,
             limits: None,
             models: None,
+            opencode: None,
             hooks: HashMap::new(),
             tracks: HashMap::new(),
             ended: HashMap::new(),
@@ -185,11 +188,24 @@ impl Tracker {
         self
     }
 
-    /// Delete selected-model files untouched for a week: their sessions ended while the dashboard
-    /// was not running.
-    pub fn sweep_models(&mut self, now: f64) {
+    /// Add the opencode sessions that its plugin records in `dir`.
+    pub fn with_opencode(mut self, dir: impl Into<PathBuf>) -> Tracker {
+        self.opencode = Some(Store::new(dir));
+        self
+    }
+
+    /// opencode sessions changed since the last snapshot.
+    pub fn has_new(&self) -> bool {
+        self.opencode.as_ref().is_some_and(Store::has_new)
+    }
+
+    /// Delete files about single sessions (selected models, opencode) untouched for a week.
+    pub fn sweep(&mut self, now: f64) {
         if let Some(m) = self.models.as_mut() {
-            m.sweep(now, MODELS_MAX_AGE);
+            m.sweep(now, FILES_MAX_AGE);
+        }
+        if let Some(o) = self.opencode.as_mut() {
+            o.sweep(now, FILES_MAX_AGE);
         }
     }
 
@@ -293,12 +309,7 @@ impl Tracker {
             track.seen_busy = seen_busy;
             track.entry = Some(entry.clone());
             let since = track.since;
-            if state == SessionState::WaitingInput && now - since > self.idle_threshold {
-                state = SessionState::Idle;
-            }
-            let is_dormant = self.dormant_after > 0.0
-                && matches!(state, SessionState::WaitingInput | SessionState::Idle)
-                && now - since > self.dormant_after;
+            let (state, is_dormant) = self.after_waiting(state, now - since);
             let s = self.session(entry, state, since, detail);
             if is_dormant {
                 dormant.push(s);
@@ -332,9 +343,28 @@ impl Tracker {
             self.history_loaded = true;
         }
 
+        let mut finished = Vec::new();
+        if let Some(store) = self.opencode.as_mut() {
+            store.read();
+        }
+        for r in self.records() {
+            if !r.is_live() {
+                // like transcripts, only sessions in which something happened
+                finished.extend((!r.days.is_empty()).then(|| finished_opencode(r)));
+                continue;
+            }
+            let (s, is_dormant) = self.opencode_session(r, now);
+            if is_dormant {
+                dormant.push(s);
+            } else {
+                live.push(s);
+            }
+        }
+
         let mut recent: Vec<RecentSession> = self
             .ended
             .values()
+            .chain(&finished)
             .filter(|r| now - r.ended_at <= self.recent_window)
             .cloned()
             .collect();
@@ -345,6 +375,52 @@ impl Tracker {
         let limits = self.limits.as_mut().and_then(|l| l.read(now));
         ActivitySnapshot::new(now, live, recent, totals, last_ended_at, limits)
             .with_dormant(dormant)
+    }
+
+    /// What a session in `state` counts as after `time` in it, and whether it is dormant.
+    fn after_waiting(&self, mut state: SessionState, time: f64) -> (SessionState, bool) {
+        if state == SessionState::WaitingInput && time > self.idle_threshold {
+            state = SessionState::Idle;
+        }
+        let dormant = self.dormant_after > 0.0
+            && matches!(state, SessionState::WaitingInput | SessionState::Idle)
+            && time > self.dormant_after;
+        (state, dormant)
+    }
+
+    /// The opencode sessions as of the last snapshot.
+    fn records(&self) -> &[Record] {
+        self.opencode.as_ref().map_or(&[], Store::records)
+    }
+
+    fn opencode_session(&self, r: &Record, now: f64) -> (Session, bool) {
+        let lost = r.background_only && now - r.since > BG_TASK_MAX_AGE;
+        let (state, detail) = match r.state {
+            SessionState::Working if lost => (SessionState::WaitingInput, None),
+            state => (state, r.detail.clone()),
+        };
+        let (state, dormant) = self.after_waiting(state, now - r.since);
+        let project = project_name(&r.cwd);
+        let session = Session {
+            session_id: r.session_id.clone(),
+            harness: Harness::OpenCode,
+            pid: r.pid,
+            title: r.title.clone().unwrap_or_else(|| project.clone()),
+            project,
+            cwd: r.cwd.clone(),
+            state,
+            started_at: r.started_at,
+            state_since: r.since,
+            last_activity: r.last_reply,
+            model: r.model.clone(),
+            detail,
+            remote: false,
+            experiment: false,
+            model_mismatch: false,
+            selected_model: None,
+            usage: r.usage.clone(),
+        };
+        (session, dormant)
     }
 
     fn running_bg_tasks(&mut self, sid: &str, now: f64) -> usize {
@@ -369,6 +445,7 @@ impl Tracker {
         let model_mismatch = mismatch(t.and_then(|t| t.last_model.as_ref()), selected.as_ref());
         Session {
             session_id: e.session_id.clone(),
+            harness: Harness::ClaudeCode,
             pid: e.pid,
             title: title(e, t, &project),
             cwd: e.cwd.clone(),
@@ -411,6 +488,7 @@ impl Tracker {
             .unwrap_or(ended);
         RecentSession {
             session_id: sid.to_string(),
+            harness: Harness::ClaudeCode,
             title,
             project,
             started_at: start,
@@ -501,6 +579,26 @@ impl Tracker {
                     .unwrap_or(from),
                 cost_usd: t.cost(),
                 session_id: sid,
+                harness: Harness::ClaudeCode,
+            });
+        }
+        for r in self.records() {
+            let on = |day| r.days.contains_key(&day);
+            if !on(day) || (day != today && on(today)) {
+                continue;
+            }
+            let live = live.get(r.session_id.as_str());
+            let project = project_name(&r.cwd);
+            sessions.push(DaySession {
+                session_id: r.session_id.clone(),
+                harness: Harness::OpenCode,
+                title: r.title.clone().unwrap_or_else(|| project.clone()),
+                project,
+                resume_dir: Some(r.cwd.clone()).filter(|dir| !dir.is_empty()),
+                state: live.map(|(s, _)| s.state),
+                dormant: live.is_some_and(|(_, dormant)| *dormant),
+                last_activity: r.last_reply.unwrap_or(r.updated_at),
+                cost_usd: r.usage.cost_usd,
             });
         }
         sessions.sort_by(|a, b| b.last_activity.total_cmp(&a.last_activity));
@@ -539,8 +637,29 @@ impl Tracker {
                 totals.lines_removed += c.removed;
             }
         }
+        for u in self.records().iter().filter_map(|r| r.days.get(&today)) {
+            totals.sessions += 1;
+            totals.input_tokens += u.input_tokens;
+            totals.output_tokens += u.output_tokens;
+            totals.cost_usd += u.cost_usd;
+            totals.lines_added += u.lines_added;
+            totals.lines_removed += u.lines_removed;
+        }
         self.totals = Some((totals.clone(), now));
         totals
+    }
+}
+
+fn finished_opencode(r: &Record) -> RecentSession {
+    let project = project_name(&r.cwd);
+    RecentSession {
+        session_id: r.session_id.clone(),
+        harness: Harness::OpenCode,
+        title: r.title.clone().unwrap_or_else(|| project.clone()),
+        project,
+        started_at: r.started_at,
+        ended_at: r.updated_at,
+        cost_usd: r.usage.cost_usd,
     }
 }
 
@@ -974,7 +1093,7 @@ mod tests {
         s.registry.borrow_mut().retain(|e| e.session_id != "s1");
         s.tracker.snapshot(t + 2.0);
         assert!(!models.join("s1.json").exists() && models.join("s2.json").exists());
-        s.tracker.sweep_models(wall_clock() + 8.0 * 24.0 * 3600.0);
+        s.tracker.sweep(wall_clock() + 8.0 * 24.0 * 3600.0);
         assert!(!models.join("s2.json").exists());
     }
 
@@ -1299,5 +1418,146 @@ mod tests {
         // today's totals use the exact cost too
         let totals = s.tracker.snapshot(t).totals;
         assert!((totals.cost_usd - 0.2).abs() < 1e-9);
+    }
+
+    mod opencode {
+        use super::*;
+        use crate::opencode::store::tests::{file, save};
+        use serde_json::Value;
+
+        fn with_opencode() -> (Setup, PathBuf) {
+            let mut s = setup();
+            let dir = s._dir.path().join("opencode");
+            s.tracker = s.tracker.with_opencode(&dir);
+            (s, dir)
+        }
+
+        fn used(cost: f64) -> Value {
+            json!({"cost_usd": cost, "input_tokens": 100, "output_tokens": 10,
+                   "lines_added": 3, "lines_removed": 1})
+        }
+
+        #[test]
+        fn joins_claude_code_sessions_and_attention_comes_first() {
+            let t = t0();
+            let (mut s, dir) = with_opencode();
+            s.registry.borrow_mut().push(entry("s1", "busy", t - 10.0));
+            assert_eq!(s.tracker.snapshot(t).live.len(), 1);
+            let mut v = file("ses_1", "needs-permission", t - 60.0);
+            v["detail"] = json!("shell");
+            save(&dir, &v);
+            assert!(s.tracker.has_new());
+            let snap = s.tracker.snapshot(t);
+            let first = &snap.live[0];
+            assert_eq!(
+                (first.harness, first.state),
+                (Harness::OpenCode, S::NeedsPermission)
+            );
+            assert_eq!(
+                (first.project.as_str(), first.detail.as_deref()),
+                ("shop", Some("shell"))
+            );
+            assert_eq!(snap.live[1].harness, Harness::ClaudeCode);
+            assert_eq!(snap.attention().len(), 1);
+        }
+
+        #[test]
+        fn waiting_becomes_idle_then_dormant_but_a_prompt_never_does() {
+            let t = t0();
+            let (mut s, dir) = with_opencode();
+            save(&dir, &file("ses_wait", "waiting-input", t));
+            save(&dir, &file("ses_perm", "needs-permission", t));
+            let mut state = |minutes: f64| {
+                let snap = s.tracker.snapshot(t + minutes * 60.0);
+                let all = snap.live.iter().chain(&snap.dormant);
+                let wait = all
+                    .clone()
+                    .find(|s| s.session_id == "ses_wait")
+                    .unwrap()
+                    .state;
+                (snap.live.len(), wait)
+            };
+            assert_eq!(state(1.0), (2, S::WaitingInput));
+            assert_eq!(state(31.0), (2, S::Idle));
+            assert_eq!(state(61.0), (1, S::Idle));
+        }
+
+        #[test]
+        fn background_tasks_count_for_twelve_hours() {
+            let t = t0();
+            let (mut s, dir) = with_opencode();
+            s.tracker.dormant_after = 0.0;
+            let mut v = file("ses_1", "working", t);
+            v["background_only"] = json!(true);
+            v["detail"] = json!("1 bg task");
+            save(&dir, &v);
+            assert_eq!(s.tracker.snapshot(t + 3600.0).live[0].state, S::Working);
+            let lost = &s.tracker.snapshot(t + 13.0 * 3600.0).live[0];
+            assert_eq!((lost.state, &lost.detail), (S::Idle, &None));
+        }
+
+        #[test]
+        fn a_dead_server_or_an_archived_session_is_finished() {
+            let t = t0();
+            let (mut s, dir) = with_opencode();
+            let day = local_date(t).to_string();
+            for (id, key, value) in [
+                ("ses_dead", "pid", json!(i32::MAX)),
+                ("ses_archived", "ended", json!(true)),
+            ] {
+                let mut v = file(id, "working", t - 60.0);
+                v[key] = value;
+                v["days"][&day] = used(0.5);
+                save(&dir, &v);
+            }
+            // nothing ever happened in this one
+            let mut v = file("ses_empty", "idle", t - 60.0);
+            v["ended"] = json!(true);
+            save(&dir, &v);
+            let snap = s.tracker.snapshot(t);
+            assert!(snap.live.is_empty() && snap.dormant.is_empty());
+            assert_eq!(snap.recent.len(), 2);
+            assert_eq!(snap.last_ended_at, Some(t - 60.0));
+            assert_eq!(snap.totals.sessions, 2);
+        }
+
+        #[test]
+        fn totals_and_days_include_both_and_split_by_day() {
+            let t = t0();
+            let (mut s, dir) = with_opencode();
+            let (iso, _) = local_iso(2026, 12, 10, 16, 0);
+            let transcript = s.projects.join("-home-u-projects-turzx/s1.jsonl");
+            fs::write(
+                transcript,
+                assistant("m1", &iso, 7, "/home/u/projects/turzx"),
+            )
+            .unwrap();
+            let (today, yesterday) = (local_date(t), local_date(t).pred_opt().unwrap());
+            let mut v = file("ses_both", "waiting-input", t - 60.0);
+            v["usage"] = used(2.1);
+            v["days"] = json!({today.to_string(): used(0.1), yesterday.to_string(): used(1.0)});
+            save(&dir, &v);
+            let mut v = file("ses_before", "waiting-input", t - 90_000.0);
+            v["ended"] = json!(true);
+            v["days"] = json!({yesterday.to_string(): used(1.0)});
+            save(&dir, &v);
+
+            let snap = s.tracker.snapshot(t);
+            let session = snap.live.iter().find(|s| s.session_id == "ses_both");
+            assert_eq!(session.unwrap().usage.cost_usd, 2.1);
+            assert_eq!((snap.totals.sessions, snap.totals.lines_added), (2, 3));
+            assert_eq!(snap.totals.output_tokens, 7 + 10);
+
+            let mut ids = |day| -> Vec<String> {
+                let list = s.tracker.sessions_of(day, &snap);
+                list.into_iter().map(|s| s.session_id).collect()
+            };
+            assert_eq!(ids(today), ["ses_both", "s1"]);
+            assert_eq!(ids(yesterday), ["ses_before"]);
+            let list = s.tracker.sessions_of(today, &snap);
+            assert_eq!(list[0].harness, Harness::OpenCode);
+            assert_eq!(list[0].resume_dir.as_deref(), Some("/home/u/shop"));
+            assert_eq!(list[0].state, Some(S::WaitingInput));
+        }
     }
 }

@@ -1,31 +1,39 @@
 <div align="center">
 
-# blinkdeck
+# BlinkDeck
 
 **A desk screen for your Claude Code and opencode sessions. It blinks when it's your turn.**
 
+[![CI](https://github.com/Tonkonozhenko/blinkdeck/actions/workflows/ci.yml/badge.svg)](https://github.com/Tonkonozhenko/blinkdeck/actions/workflows/ci.yml)
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
 [![Rust 1.101](https://img.shields.io/badge/rust-1.101-orange?logo=rust)](rust-toolchain.toml)
-![Linux | macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-lightgrey)
+![Linux, macOS experimental](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20(experimental)-lightgrey)
 ![Local only](https://img.shields.io/badge/telemetry-none-brightgreen)
 
-<img src="crates/display-ultrawide/tests/golden/attention.png" width="848" alt="Monitor: one of six sessions needs permission, two wait for an answer">
+<img src="docs/screenshots/blink.gif" width="848" alt="The monitor blinking: one of six sessions needs permission, two wait for an answer">
 
 <img src="docs/screenshots/attention.png" width="420" alt="USB screen: a permission prompt, a finished turn and a working session">
 <img src="docs/screenshots/many.png" width="420" alt="USB screen: compact list of six sessions; the first shows the Remote Control icon">
 
 <sub>Drawn by <code>blinkdeck render</code> from sample sessions.</sub>
 
+[Try it](#try-it-without-a-display) · [Install](#install) · [Commands](#commands) · [Configuration](#configuration) ·
+[How it works](#how-it-works) · [Troubleshooting](#troubleshooting) ·
+[Uninstall](#uninstall) · [Contributing](CONTRIBUTING.md)
+
 </div>
 
-One program for two displays, so you can leave a long task running and look up when it needs you:
+Leave a long task running, do something else, and look up when it needs you. BlinkDeck shows your coding sessions on a small
+extra display and blinks when one of them waits for a permission or an answer.
+
+It supports two displays:
 
 | Display | Name in commands | Needs |
 | --- | --- | --- |
-| Turing / TURZX "UsbMonitor" 3.5" USB IPS screen, 480x320 (USB `1a86:5722`, serial `USB35INCHIPSV2`) | `turzx` | Linux, or macOS (not tested there yet) |
+| Turing / TURZX "UsbMonitor" 3.5" USB IPS screen, 480x320 (USB `1a86:5722`, serial `USB35INCHIPSV2`) | `turzx` | Linux; macOS is experimental, not tested yet |
 | Waveshare 8.8" HDMI monitor, or another one with 1920x480 pixels | `ultrawide` | Linux, Wayland compositor with layer-shell; made for KDE Plasma |
 
-Use one of them or both at the same time. Both show:
+[Which one to buy](#choosing-a-display) is explained below. Use one of them or both at the same time. No display yet? [Try it as an image file](#try-it-without-a-display). Both show:
 
 - 🔔 permission prompts and finished turns, which make the display blink until you start typing
 - 📋 live sessions, the ones that need attention first
@@ -35,35 +43,24 @@ Use one of them or both at the same time. Both show:
 
 On the monitor you can also click: [pick up](#picking-up-a-session) or [stop](#stopping-a-session) a session.
 
-## How it works
-
-| Source | What it gives |
-| --- | --- |
-| `~/.claude/sessions/<pid>.json` | live sessions, busy/idle |
-| hook events → `~/.local/state/blinkdeck/events.jsonl` | permission prompt, turn finished, prompt submitted |
-| `~/.claude/projects/*/<session>.jsonl` | titles, model, token usage, lines edited, Remote Control on/off |
-| status line input → `~/.local/state/blinkdeck/limits.json` and `models/` | plan usage: 5-hour and weekly % (Pro/Max/Ultra), selected model |
-| opencode plugin → `~/.local/state/blinkdeck/opencode/<session>.json` | opencode sessions: state, title, model, token usage and cost, lines edited |
-| keyboard/mouse idle time (Wayland `ext-idle-notify`, macOS `HIDIdleTime`) | stop blinking when you start typing |
-| systemd-logind `PrepareForSleep` | USB screen off before the computer sleeps |
-
 Everything stays on this machine. Prompt and response text is never shown, stored or logged, only titles, names and
-numbers. The cost of a Claude Code session is an estimate from token usage and API prices; once it ends, the exact figure
-recorded by Claude Code replaces it. For opencode it is the cost that opencode itself calculates.
+numbers. With `privacy = true` the displays show project names instead of session titles.
 
-[opencode](https://opencode.ai) sessions carry the label "opencode" and are otherwise treated the same. This needs opencode 2.x
-(checked with 2.4.4). Sessions appear with their first turn after the plugin was installed. Plan usage, Remote Control,
-experiments and "another model than selected" exist for Claude Code only.
+## Choosing a display
 
-IDE agent hosts can keep `claude` running after you close their tab or thread (PyCharm/GoLand Air keeps a detached
-`air-session` host, Zed keeps its agent adapter running). A session left waiting longer than `dormant_after` becomes
-dormant: it gives up its place on the display and no longer keeps the idle screen away. The first prompt in it brings it
-back. No session is ever ended without you asking for it.
+**USB screen.** Sellers call it "Turing Smart Screen 3.5"" or "TURZX 3.5"", often "revision A". Similar-looking 3.5" screens
+use another protocol and do not work: the XuanFang one, sold as "revision B" or "flagship", has `Q002_V2.0` on its back, and its
+Windows program is `UsbPCMonitor.exe` instead of `UsbMonitor.exe`. The
+[list of hardware revisions](https://github.com/mathoudebine/turing-smart-screen-python/wiki/Hardware-revisions) of another
+project has photos. If you already have the screen, `lsusb -d 1a86:5722` finds it.
+
+**Monitor.** Tested with the [Waveshare 8.8inch Side Monitor](https://www.waveshare.com/8.8inch-side-monitor.htm), 480x1920
+pixels, HDMI for the picture and USB for power. Turn it to landscape in the display settings, at a scale of 100 %.
 
 ## Install
 
-Needs a Rust toolchain (`rustup`; the version in `rust-toolchain.toml` is fetched automatically). On Linux, building needs
-the fontconfig and xkbcommon headers (`libfontconfig-dev libxkbcommon-dev` on Ubuntu).
+BlinkDeck is built from source. This needs a Rust toolchain (`rustup`; the version in `rust-toolchain.toml` is fetched
+automatically) and, on Linux, the fontconfig and xkbcommon headers (`libfontconfig-dev libxkbcommon-dev` on Ubuntu).
 
 ```sh
 git clone https://github.com/Tonkonozhenko/blinkdeck && cd blinkdeck
@@ -73,6 +70,20 @@ blinkdeck install-hooks                          # connect to Claude Code and op
 
 `install-hooks` connects whichever of the two is set up on this computer. To choose one, add `--only claude-code` or
 `--only opencode`; run it again if you start using the other one later.
+[What it changes](#what-install-hooks-changes) is described below.
+
+Then set up your display. The services below are for Linux; for a Mac, see [macOS](#macos-experimental).
+
+### Try it without a display
+
+After the steps above, BlinkDeck can draw into PNG files:
+
+```sh
+blinkdeck render turzx --demo -o out/             # the reference screens from sample data
+blinkdeck run turzx --simulate out.png            # your own sessions, redrawn until you press Ctrl+C
+```
+
+`ultrawide` works too (Linux only). It then needs a GPU or a software Vulkan driver (`mesa-vulkan-drivers` on Ubuntu).
 
 ### TURZX USB screen
 
@@ -108,6 +119,22 @@ unplugged, the desktop restarted or the computer slept.
 - When the desktop's power saving turns the screens off, this monitor goes dark too, and you will not see it blink. The
   dashboard does not prevent that, because it would also keep your main monitor on.
 
+### macOS (experimental)
+
+Only the USB screen is supported, and nobody has tested it on a Mac yet; reports are welcome. The screen is not found
+automatically there. Look for its port with `ls /dev/cu.usbmodem*` and set it as `port` under `[turzx]` in the
+[configuration](#configuration).
+
+Try it with `blinkdeck run turzx`. To start it at every login:
+
+```sh
+cp contrib/blinkdeck-turzx.plist ~/Library/LaunchAgents/
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/blinkdeck-turzx.plist
+```
+
+The log is `/tmp/blinkdeck-turzx.log`. To remove it, run `launchctl bootout gui/$(id -u)/blinkdeck-turzx` and delete the copied
+file.
+
 ### Logs and updates
 
 `journalctl --user -u 'blinkdeck-*' -f` shows the logs. To update, run `cargo install` again and then
@@ -134,8 +161,7 @@ or needs permission is only closed with `--force`.
 opencode sessions are listed but never closed, not even with `--force`: one opencode server process can run many sessions,
 and ending it would end them all. End or archive them in opencode.
 
-`render` and `run --simulate` need no display. For `ultrawide` they need a GPU or a software Vulkan driver
-(`mesa-vulkan-drivers` on Ubuntu).
+### What install-hooks changes
 
 For Claude Code, `install-hooks` adds two things to `~/.claude/settings.json` and keeps everything else:
 
@@ -155,6 +181,8 @@ not write is neither overwritten nor deleted.
 
 ## Picking up a session
 
+<img src="crates/display-ultrawide/tests/golden/sessions.png" width="848" alt="Monitor: the list of today's sessions">
+
 On the monitor, click "N sessions". The list shows today's sessions, finished and dormant ones too, with the latest activity
 first; the mouse wheel scrolls it, and "Show yesterday" is at its end. A click on a session copies a command such as
 
@@ -162,8 +190,8 @@ first; the mouse wheel scrolls it, and "Show yesterday" is at its end. A click o
 cd /home/u/projects/web-shop && claude --resume 7f3c2a10-5b7e-4c55-9d0e-3f1f6a2b9c84
 ```
 
-to the clipboard, for an opencode session `cd <directory> && opencode --session <id>`. Nothing is started. The list closes with a second click on "N sessions", with its X, or after a minute in
-which the mouse was not used on the dashboard.
+to the clipboard, for an opencode session `cd <directory> && opencode --session <id>`. Nothing is started. The list closes with
+a second click on "N sessions", with its X, or after a minute in which the mouse was not used on the dashboard.
 
 ## Stopping a session
 
@@ -209,6 +237,50 @@ blink_low = 35
 the status line wrapper always write to the default place, and so does the opencode plugin. Its files are read from `opencode/`
 next to `limits_file`.
 
+## How it works
+
+| Source | What it gives |
+| --- | --- |
+| `~/.claude/sessions/<pid>.json` | live sessions, busy/idle |
+| hook events → `~/.local/state/blinkdeck/events.jsonl` | permission prompt, turn finished, prompt submitted |
+| `~/.claude/projects/*/<session>.jsonl` | titles, model, token usage, lines edited, Remote Control on/off |
+| status line input → `~/.local/state/blinkdeck/limits.json` and `models/` | plan usage: 5-hour and weekly % (Pro/Max/Ultra), selected model |
+| opencode plugin → `~/.local/state/blinkdeck/opencode/<session>.json` | opencode sessions: state, title, model, token usage and cost, lines edited |
+| keyboard/mouse idle time (Wayland `ext-idle-notify`, macOS `HIDIdleTime`) | stop blinking when you start typing |
+| systemd-logind `PrepareForSleep` | USB screen off before the computer sleeps |
+
+The cost of a Claude Code session is an estimate from token usage and API prices; once it ends, the exact figure
+recorded by Claude Code replaces it. For opencode it is the cost that opencode itself calculates.
+
+[opencode](https://opencode.ai) sessions carry the label "opencode" and are otherwise treated the same. This needs opencode 2.x
+(checked with 2.4.4). Sessions appear with their first turn after the plugin was installed. Plan usage, Remote Control,
+experiments and "another model than selected" exist for Claude Code only.
+
+IDE agent hosts can keep `claude` running after you close their tab or thread (PyCharm/GoLand Air keeps a detached
+`air-session` host, Zed keeps its agent adapter running). A session left waiting longer than `dormant_after` becomes
+dormant: it gives up its place on the display and no longer keeps the idle screen away. The first prompt in it brings it
+back. No session is ever ended without you asking for it.
+
+## Troubleshooting
+
+Start with `blinkdeck status`, which shows the sessions without any display, and with the log:
+`journalctl --user -u 'blinkdeck-*' -n 50`.
+
+| Problem | What to do |
+| --- | --- |
+| No `/dev/turzx` | Check that `lsusb -d 1a86:5722` finds the screen. If it does, install the udev rule and replug the screen. If not, try another cable or port; it may also be [another model](#choosing-a-display). |
+| "permission denied opening ..." | The udev rule is missing or the screen was not replugged since. Right after booting the message is normal: access is granted at login and the program tries again. |
+| USB screen is upside down | Set `flip = true` under `[turzx]`. |
+| USB screen looks pale | Raise `saturation` under `[turzx]`, for example to 2.4. |
+| Nothing on the monitor, or on the wrong one | The log says "no output is a Waveshare monitor or has 1920x480 pixels" and lists the outputs. Rotate the monitor to landscape at a scale of 100 %, or set `output` under `[ultrawide]` to one of the names. |
+| Monitor service waits for a compositor | It needs a Wayland session; X11 is not supported. |
+| Sessions are missing | Claude Code sessions need no setup. opencode sessions appear with their first turn after `install-hooks`. |
+| Permission prompts do not show up | Run `blinkdeck install-hooks` again. It changes nothing if all is in place. |
+| No plan usage | It comes from the status line: install without `--no-statusline` and wait for the first reply in a session. It exists only for Claude subscriptions, not for API keys. |
+| Blinking does not stop on typing | On Linux this needs a Wayland compositor with `ext-idle-notify`. The log says whether it was found. |
+
+Changes to the configuration take effect after `systemctl --user restart 'blinkdeck-*'`.
+
 ## Uninstall
 
 ```sh
@@ -219,56 +291,15 @@ sudo rm /etc/udev/rules.d/60-turzx.rules && sudo udevadm control --reload
 cargo uninstall blinkdeck   # last, or the status line stops working
 ```
 
-## Development
+## Contributing
 
-```sh
-cargo install --locked cargo-deny@0.22.3 cargo-about@0.9.3   # needed by the pre-commit hooks, together with jq
-cargo install --locked rust-analyzer-mcp@0.4.0   # optional: rust-analyzer as an MCP server (.mcp.json)
-uvx pre-commit@4.7.0 run --all-files   # fmt, clippy, licence allowlist, notices, crate graph
-cargo test --workspace --locked        # the monitor's image tests need mesa-vulkan-drivers
-UPDATE_GOLDEN=1 cargo test --locked -p display-turzx -p display-ultrawide --test render   # after intended visual changes
-scripts/notices.sh                     # regenerate THIRD-PARTY-NOTICES.txt after dependency changes
-cargo run -p turzx --example smoke -- [/dev/turzx] [--flip]   # hardware check: colours + brightness pulse
-cargo run -p turzx --example tone -- [/dev/turzx] [--flip]    # pick the saturation: swatches per factor
-```
-
-| Crate | Folder | What it does |
-| --- | --- | --- |
-| `blinkdeck` | `crates/blinkdeck` | the program: commands |
-| `claude-activity` | `crates/claude-activity` | tracks sessions; hook, status line, opencode plugin, closing sessions, blinking. Knows nothing of the displays |
-| `display-config` | `crates/display-config` | configuration and default paths |
-| `input-idle` | `crates/input-idle` | when keyboard or mouse were last used |
-| `display-turzx` | `crates/display-turzx` | draws for the USB screen and keeps it up to date |
-| `turzx` | `crates/turzx` | generic library for the USB screen: serial driver, canvas, text, dirty rects |
-| `display-ultrawide` | `crates/display-ultrawide` | the monitor's window and user interface (GPUI) |
-| `display-ultrawide-core` | `crates/display-ultrawide-core` | the monitor's layout and texts, without any UI |
-
-`scripts/check-crate-graph.sh` enforces who may depend on whom. Design reference of the USB screen:
-[Figma](https://www.figma.com/design/2qQldwLmhxtjOeRBpfvB2X).
+[CONTRIBUTING.md](CONTRIBUTING.md) has the development commands, the crates and the rules.
 
 ## Disclaimer
 
-This is an independent, unofficial open-source project. It is not affiliated with, endorsed, sponsored or
-approved by Huizhou Turing Intelligent Display Technology Co., Ltd., the maker of the TURZX / Turing Smart Screen
-products (turzx.com), or by any of its parents, subsidiaries, affiliates or distributors.
-
-"TURZX" is a trademark of Huizhou Turing Intelligent Display Technology Co., Ltd. "Turing", "Turing Smart Screen",
-"UsbMonitor" and other product names used here may be trademarks of their respective owners. They are used only to
-describe the hardware this software works with (nominative use), and their use implies no affiliation or
-endorsement. The names `turzx` and `display-turzx` in the code refer to the compatible device and are not a claim to any
-trademark.
-
-Likewise, this project is not affiliated with, endorsed, sponsored or approved by Anthropic, PBC or the makers
-of opencode, or any of their affiliates. "Claude", "Claude Code" and "Anthropic" are trademarks of Anthropic, PBC and are used only to describe the
-software whose activity this tool displays. The tool reads Claude Code's local files and uses its documented hook
-and status line interfaces; it does not modify Claude Code. The pixel mascot is Anthropic artwork, is not covered by
-this project's licence and is not licensed by Anthropic to this project (see `NOTICE`).
-
-The serial-protocol driver is an independent, clean-room implementation written for interoperability. It contains
-no code, firmware or software from the manufacturer and does not modify the device firmware.
-
-The software is provided "as is", without warranty of any kind (see `LICENSE`). Using it with your device is at
-your own risk; it is not supported by the manufacturer and may affect your warranty.
+BlinkDeck is an independent, unofficial project. It is not affiliated with or endorsed by Anthropic, the makers of opencode or
+the makers of the displays; all trademarks belong to their owners. It comes without warranty, and you use it with your device at
+your own risk. The full text is in [DISCLAIMER.md](DISCLAIMER.md).
 
 ## Licence
 

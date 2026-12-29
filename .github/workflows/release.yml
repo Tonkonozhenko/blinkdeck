@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: Linux x86_64 binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the tag with the version in Cargo.toml
+        run: |
+          version=$(cargo metadata --locked --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.name == "blinkdeck") | .version')
+          test "v$version" = "$GITHUB_REF_NAME"
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev
+      - run: cargo build --release --locked -p blinkdeck
+      - name: Pack
+        run: |
+          name=blinkdeck-$GITHUB_REF_NAME-x86_64-linux
+          mkdir "$name"
+          cp -r target/release/blinkdeck contrib README.md DISCLAIMER.md LICENSE NOTICE THIRD-PARTY-NOTICES.txt "$name"
+          tar -czf "$name.tar.gz" "$name"
+          sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+      # a draft: published by hand, see CONTRIBUTING.md
+      - run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes blinkdeck-*.tar.gz blinkdeck-*.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}

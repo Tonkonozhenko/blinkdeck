@@ -25,7 +25,7 @@ See README.md for install and usage, `openspec/specs/` for the current behaviour
 
 ### Workspace
 
-- `scripts/check-crate-graph.sh` (a pre-commit hook) enforces who may depend on whom. README.md lists the crates. Limits that
+- `scripts/check-crate-graph.sh` (a pre-commit hook) enforces who may depend on whom. CONTRIBUTING.md lists the crates. Limits that
   matter when adding code:
   - `crates/turzx` is a generic screen library and must not know about Claude; the script has an allowlist for it.
   - `crates/claude-activity` must stay usable by other programs: no program names, default paths or
